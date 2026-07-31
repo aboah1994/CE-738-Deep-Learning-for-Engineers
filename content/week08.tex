@@ -1,0 +1,358 @@
+% ==================== WEEK 8 : Sequence Modeling I ====================
+% Two meetings. Textbook: D2L Ch.9 (RNNs) + Ch.10 (Modern RNNs, seq2seq).
+\title[Sequence Modeling I]{Sequence Modeling I: RNN, LSTM, GRU \& Translation}
+\subtitle{Week 8 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Describe sequence data and autoregressive models.
+      \item Formulate an RNN and backpropagation through time.
+      \item Explain why RNNs struggle with long-range dependencies.
+      \item Contrast GRU and LSTM gating.
+      \item Build an encoder--decoder for sequence-to-sequence tasks.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 9--10.
+\end{frame}
+
+\section{Lecture 8A --- Sequences \& Recurrent Networks}
+
+\begin{frame}{Sequences are everywhere in transportation}
+  \begin{itemize}
+    \item Traffic speed/flow/occupancy time series from loop detectors.
+    \item Travel-time and demand forecasting.
+    \item Trajectories (GPS traces), signal-timing sequences, text (crash reports).
+  \end{itemize}
+  \keyidea{Order matters and length varies --- exactly what recurrent models handle.}
+\end{frame}
+
+\begin{frame}{Autoregressive factorization}
+  \[ P(x_1,\dots,x_T)=\prod_{t=1}^{T} P(x_t\mid x_1,\dots,x_{t-1}). \]
+  \begin{itemize}
+    \item Predict the next value from the history.
+    \item For forecasting: $\hat x_{t+1}=f(x_1,\dots,x_t)$.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Next-15-minute speed depends on recent speeds, time-of-day, and upstream conditions.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Markov models and $n$-grams}
+  \begin{itemize}
+    \item A $k$-th order Markov model conditions only on the last $k$ steps.
+    \item $n$-gram language models count short subsequences.
+    \item Cheap, but blind to long-range structure --- RNNs relax this.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Language models and tokenization}
+  \begin{itemize}
+    \item Predict the next token given history --- classification over a vocabulary.
+    \item Tokens: characters, words, or subwords (BPE).
+    \item Evaluated by \textbf{perplexity} $=\exp(\text{cross-entropy})$; lower is better.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The RNN recurrence}
+  Maintain a hidden state summarizing the past:
+  \begin{align*}
+    \vec h_t &= \phi(\W_{xh}\x_t + \W_{hh}\vec h_{t-1} + \bb_h),\\
+    \vec o_t &= \W_{hq}\vec h_t + \bb_q.
+  \end{align*}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,node distance=8mm]
+    \foreach \t in {1,2,3}{
+      \node[neuron](h\t) at (\t*1.6,0){$h_{\t}$};
+      \node[inn](x\t) at (\t*1.6,-1.1){$x_{\t}$};
+      \node[outn](o\t) at (\t*1.6,1.1){$o_{\t}$};
+      \draw[conn](x\t)--(h\t);\draw[conn](h\t)--(o\t);}
+    \draw[conn](h1)--(h2);\draw[conn](h2)--(h3);
+    \node[left=4mm of h1]{$h_0$};\draw[conn]([xshift=-4mm]h1.west)--(h1);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Parameter sharing across time}
+  \begin{itemize}
+    \item The \emph{same} weights $\W_{xh},\W_{hh},\W_{hq}$ apply at every step.
+    \item Handles variable-length sequences with a fixed parameter count.
+    \item The hidden state is the network's memory of the past.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Backpropagation through time (BPTT)}
+  \begin{itemize}
+    \item Unroll the RNN and apply the chain rule over all time steps.
+    \item Gradients multiply the recurrent Jacobian $\W_{hh}$ repeatedly.
+    \item Long sequences $\Rightarrow$ vanishing or exploding gradients.
+  \end{itemize}
+  \begin{block}{Practical fixes}
+    Gradient clipping (explosion), gated architectures (vanishing), truncated BPTT (cost).
+  \end{block}
+\end{frame}
+
+\begin{frame}{Gradient problems in RNNs}
+  \begin{itemize}
+    \item Repeated multiplication by $\W_{hh}$: factors $<1$ vanish, $>1$ explode.
+    \item Vanishing $\Rightarrow$ the model forgets distant context.
+    \item Exploding $\Rightarrow$ unstable, NaN losses --- clip the gradient norm.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: framing a forecasting problem}
+  \begin{cebox}{Transportation --- next-step speed}
+    Detector gives speeds $v_1,\dots,v_t$. Build supervised pairs with a sliding window of length $L=12$ (one hour at 5-min resolution):
+    \[ \x=(v_{t-11},\dots,v_t)\ \to\ y=v_{t+1}. \]
+    Add features: time-of-day, day-of-week, weather. Train an RNN/LSTM to predict $y$.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Lecture 8A summary}
+  \begin{takeaways}
+    \item Sequences use autoregressive factorization; order and length vary.
+    \item RNNs share weights across time; the hidden state is memory.
+    \item BPTT trains them but suffers vanishing/exploding gradients.
+    \item Clip gradients; frame forecasting with sliding windows.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 8B --- Gated RNNs \& Sequence-to-Sequence}
+
+\begin{frame}{The long-range dependency problem}
+  \begin{itemize}
+    \item ``The clouds are in the \underline{\hspace{1.5em}}'' --- short context.
+    \item ``I grew up in France \dots\ I speak fluent \underline{\hspace{2em}}'' --- distant context.
+    \item Vanilla RNNs forget; gates let the network \emph{choose} what to keep.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{GRU: reset and update gates}
+  \begin{align*}
+    \vec r_t &= \sigmoidf(\W_r[\x_t,\vec h_{t-1}]) && \text{reset}\\
+    \vec z_t &= \sigmoidf(\W_z[\x_t,\vec h_{t-1}]) && \text{update}\\
+    \tilde{\vec h}_t &= \tanh(\W_h[\x_t, \vec r_t\odot\vec h_{t-1}]) && \text{candidate}\\
+    \vec h_t &= \vec z_t\odot\vec h_{t-1} + (1-\vec z_t)\odot\tilde{\vec h}_t
+  \end{align*}
+  \keyidea{The update gate can copy the old state unchanged --- a gradient highway through time.}
+\end{frame}
+
+\begin{frame}{LSTM: a memory cell with three gates}
+  \begin{align*}
+    \vec i_t &= \sigmoidf(\W_i[\x_t,\vec h_{t-1}]),\quad
+    \vec f_t = \sigmoidf(\W_f[\x_t,\vec h_{t-1}]),\quad
+    \vec o_t = \sigmoidf(\W_o[\x_t,\vec h_{t-1}])\\
+    \vec c_t &= \vec f_t\odot\vec c_{t-1} + \vec i_t\odot\tanh(\W_c[\x_t,\vec h_{t-1}])\\
+    \vec h_t &= \vec o_t\odot\tanh(\vec c_t)
+  \end{align*}
+  \begin{itemize}
+    \item The cell state $\vec c_t$ carries information with minimal interference.
+    \item Input/forget/output gates control write/erase/read.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{GRU vs.\ LSTM}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+     & \textbf{GRU} & \textbf{LSTM}\\
+    \midrule
+    Gates & 2 (reset, update) & 3 (input, forget, output)\\
+    State & hidden only & hidden $+$ cell\\
+    Params & fewer & more\\
+    Use & smaller data, faster & long dependencies\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{Try GRU first for speed; LSTM when very long memory matters.}
+\end{frame}
+
+\begin{frame}{Deep and bidirectional RNNs}
+  \twocol{%
+    \begin{block}{Deep (stacked)}
+      Multiple recurrent layers; higher layers capture more abstract dynamics.
+    \end{block}}{%
+    \begin{block}{Bidirectional}
+      Read forward \emph{and} backward; great for encoding, not for real-time prediction.
+    \end{block}}
+\end{frame}
+
+\begin{frame}{Encoder--decoder (seq2seq)}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,node distance=6mm]
+    \node[box](e){Encoder RNN};
+    \node[gbox,right=10mm of e](c){context $\vec c$};
+    \node[box,right=10mm of c](d){Decoder RNN};
+    \draw[conn](e)--(c);\draw[conn](c)--(d);
+    \node[below=2mm of e,NDSUgray]{source sequence};
+    \node[below=2mm of d,NDSUgray]{target sequence};
+  \end{tikzpicture}
+  \begin{itemize}
+    \item Encoder compresses the source into a context vector.
+    \item Decoder generates the target token-by-token (autoregressive).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Training seq2seq: teacher forcing}
+  \begin{itemize}
+    \item Feed the \emph{true} previous token during training (teacher forcing).
+    \item Speeds convergence but causes train/inference mismatch (exposure bias).
+    \item Mitigate with scheduled sampling.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Inference: beam search}
+  \begin{itemize}
+    \item Greedy decoding picks the top token each step --- can be myopic.
+    \item Beam search keeps the top-$k$ partial sequences.
+    \item Better sequences at modest extra cost.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Evaluating generated sequences}
+  \begin{itemize}
+    \item \textbf{BLEU} compares $n$-gram overlap with references (translation).
+    \item Forecasting uses RMSE/MAE per horizon instead.
+    \item Always evaluate on held-out sequences.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: corridor speed forecasting}
+  \begin{cebox}{Transportation}
+    Predict speeds at all 10 detectors on a corridor for the next 30 min.
+    \begin{itemize}
+      \item Encoder LSTM over the past 2 hours of multivariate speeds.
+      \item Decoder emits the next 6 time steps (multi-step forecast).
+      \item Loss: RMSE averaged over detectors and horizons.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{The bottleneck that motivates attention}
+  \begin{itemize}
+    \item A single fixed context vector must summarize the whole source.
+    \item Long sequences overwhelm it $\Rightarrow$ quality drops.
+    \item \textbf{Next big idea:} let the decoder \emph{attend} to all encoder states.
+  \end{itemize}
+  \keyidea{This limitation leads directly to attention and transformers (Week 12).}
+\end{frame}
+
+\begin{frame}[fragile]{An LSTM forecaster in PyTorch}
+\begin{lstlisting}
+class Forecaster(nn.Module):
+    def __init__(self, n_feat, hidden=64):
+        super().__init__()
+        self.rnn = nn.LSTM(n_feat, hidden, batch_first=True)
+        self.head = nn.Linear(hidden, 1)
+    def forward(self, x):          # x: (batch, time, n_feat)
+        out, _ = self.rnn(x)
+        return self.head(out[:, -1])   # predict from last step
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}{Preparing sequence data}
+  \begin{itemize}
+    \item Window the series into (input, target) pairs.
+    \item Standardize per feature using training statistics.
+    \item Split \emph{chronologically}; never shuffle across time.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Multi-step forecasting strategies}
+  \begin{itemize}
+    \item \textbf{Direct:} one model per horizon.
+    \item \textbf{Recursive:} feed predictions back as inputs (error accumulates).
+    \item \textbf{Seq2seq:} decoder emits the whole horizon at once.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize For 30-min-ahead corridor speeds, a seq2seq decoder over 6 steps is a strong default.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Truncated BPTT}
+  \begin{itemize}
+    \item Backpropagate through a fixed window, not the entire history.
+    \item Bounds memory and compute for long series.
+    \item Trades some long-range signal for tractability.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Handling exogenous inputs}
+  \begin{itemize}
+    \item Concatenate weather, calendar, incident flags at each time step.
+    \item Static features (road class) can be broadcast or embedded.
+    \item Rich covariates often matter more than model choice.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Encoder--decoder with two RNNs}
+  \begin{itemize}
+    \item Encoder consumes the input sequence into a context.
+    \item Decoder is initialized from the context and generates outputs.
+    \item Shared embedding layers for tokens (in NLP).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Embeddings for discrete tokens}
+  \begin{itemize}
+    \item Map each token id to a dense learned vector.
+    \item Similar tokens end up nearby in embedding space.
+    \item Replaces sparse one-hot inputs; learned jointly with the task.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Machine translation pipeline}
+  \begin{enumerate}
+    \item Tokenize source and target; build vocabularies.
+    \item Embed $\to$ encoder RNN $\to$ context.
+    \item Decoder RNN generates target tokens with teacher forcing.
+    \item Decode with beam search; evaluate with BLEU.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{RNNs vs.\ classical time-series models}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+     & \textbf{ARIMA} & \textbf{RNN/LSTM}\\
+    \midrule
+    Nonlinearity & limited & yes\\
+    Multivariate & awkward & natural\\
+    Exogenous inputs & limited & easy\\
+    Data needed & little & more\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{Use classical models as strong baselines; RNNs win with rich, nonlinear, multivariate data.}
+\end{frame}
+
+\begin{frame}{Practical training tips for RNNs}
+  \begin{itemize}
+    \item Always clip gradients (norm $\sim$1--5).
+    \item Start with a GRU; move to LSTM if memory is too short.
+    \item Watch for exploding loss; lower $\eta$ or clip harder.
+    \item Validate on a held-out \emph{future} period.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations of recurrence}
+  \begin{itemize}
+    \item Sequential computation --- hard to parallelize over time.
+    \item Still struggles with very long dependencies.
+    \item Fixed-size context bottleneck in seq2seq.
+  \end{itemize}
+  \keyidea{Attention and transformers (Week 12) overcome all three.}
+\end{frame}
+
+\begin{frame}{Week 8 summary}
+  \begin{takeaways}
+    \item RNNs process sequences with shared weights and a hidden-state memory.
+    \item BPTT trains them; gates (GRU/LSTM) fix long-range memory.
+    \item Encoder--decoder maps sequence to sequence.
+    \item Teacher forcing trains; beam search decodes.
+    \item The fixed-context bottleneck motivates attention.
+  \end{takeaways}
+  \begin{block}{Next three weeks}
+    Physics-Informed Neural Networks (Dr.\ Trung Le).
+  \end{block}
+\end{frame}

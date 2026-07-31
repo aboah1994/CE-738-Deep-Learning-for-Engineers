@@ -1,0 +1,306 @@
+% ==================== WEEK 10 : Physics-Informed Neural Networks II ====================
+\title[PINNs II]{Physics-Informed Neural Networks II: Training \& Challenges}
+\subtitle{Week 10 \textbullet\ CE 738}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Choose network architectures suited to PINNs.
+      \item Enforce boundary conditions softly or exactly.
+      \item Balance competing loss terms.
+      \item Diagnose common training failures and apply remedies.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+\section{Lecture 10A --- Architectures \& Boundary Conditions}
+
+\begin{frame}{Network design choices}
+  \begin{itemize}
+    \item Fully connected nets with smooth activations (\texttt{tanh}, sin).
+    \item Moderate depth/width; too large is hard to optimize.
+    \item Need continuous higher-order derivatives for the residual.
+  \end{itemize}
+  \keyidea{ReLU is a poor PINN activation --- its second derivative is zero almost everywhere.}
+\end{frame}
+
+\begin{frame}{Spectral bias}
+  \begin{itemize}
+    \item Neural networks learn \emph{low frequencies first} (spectral bias).
+    \item PDEs with sharp gradients / high frequencies train slowly.
+    \item This is the root cause of many PINN failures.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.62\textwidth,height=2.8cm,ticks=none,axis lines=left,
+      xlabel={\scriptsize training},ylabel={\scriptsize error},legend style={font=\tiny,draw=none}]
+      \addplot[NDSUgreen,very thick,domain=0:10,samples=40]{2*exp(-0.6*x)+0.1};
+      \addplot[NDSUgold!80!black,thick,domain=0:10,samples=40]{2*exp(-0.15*x)+0.1};
+      \legend{low freq,high freq}
+    \end{axis}
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Fourier feature embeddings}
+  Map inputs through sinusoids before the network:
+  \[ \gamma(\vec x)=[\sin(2\pi \mat{B}\vec x),\ \cos(2\pi \mat{B}\vec x)]. \]
+  \begin{itemize}
+    \item Injects high frequencies, counteracting spectral bias.
+    \item $\mat{B}$ sets the frequency content (a hyperparameter).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SIREN and adaptive activations}
+  \begin{itemize}
+    \item \textbf{SIREN:} sinusoidal activations $\sin(\omega_0 \cdot)$ represent fine detail and derivatives well.
+    \item \textbf{Adaptive activations:} learnable slope per layer speeds convergence.
+    \item Choose based on the solution's smoothness and frequency.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Soft vs.\ hard boundary constraints}
+  \twocol{%
+    \begin{block}{Soft (penalty)}
+      Add $\loss_b$ to the loss. Simple, but only approximately satisfied; needs weight tuning.
+    \end{block}}{%
+    \begin{block}{Hard (exact)}
+      Build $u_\theta = g + D(\vec x)\,\mathcal{N}_\theta$ so BCs hold by design; $D$ vanishes on $\partial\Omega$.
+    \end{block}}
+  \vspace{0.3em}
+  \keyidea{Hard constraints remove a competing loss term and often stabilize training.}
+\end{frame}
+
+\begin{frame}{Constructing a hard constraint}
+  \begin{itemize}
+    \item Example: $u(0)=u(1)=0$ on $[0,1]$.
+    \item Set $u_\theta(x)=x(1-x)\,\mathcal{N}_\theta(x)$ --- automatically zero at both ends.
+    \item The network only learns the interior shape.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Neumann, Robin, and periodic conditions}
+  \begin{itemize}
+    \item \textbf{Neumann:} constrain the derivative $\partial u/\partial n$ (flux).
+    \item \textbf{Robin:} a mix of value and derivative.
+    \item \textbf{Periodic:} enforce $u$ and derivatives to match across boundaries (or build periodicity into the features).
+  \end{itemize}
+  \begin{cebox}{Water resources}
+    \footnotesize No-flow aquifer boundaries are Neumann conditions on hydraulic head.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Lecture 10A summary}
+  \begin{takeaways}
+    \item Use smooth activations; Fourier features / SIREN fight spectral bias.
+    \item Prefer hard boundary constraints when feasible.
+    \item Handle Neumann/Robin/periodic conditions explicitly.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 10B --- Loss Balancing \& Optimization}
+
+\begin{frame}{The multi-objective challenge}
+  \[ \loss = \lambda_r\loss_r + \lambda_b\loss_b + \lambda_0\loss_0 + \lambda_d\loss_d \]
+  \begin{itemize}
+    \item Terms have different scales and gradient magnitudes.
+    \item Poor weights $\Rightarrow$ one term dominates; others are ignored.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Gradient pathologies}
+  \begin{itemize}
+    \item The residual gradient can dwarf boundary gradients (or vice versa).
+    \item The network then satisfies one condition and violates another.
+    \item Diagnosis: plot each loss term's magnitude and its gradient norm.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Loss-weighting strategies}
+  \begin{itemize}
+    \item \textbf{Gradient-norm balancing:} scale weights so term gradients match.
+    \item \textbf{NTK-based weighting:} use neural-tangent-kernel eigenvalues.
+    \item \textbf{Self-adaptive weights:} learn per-point weights that up-weight hard regions.
+    \item \textbf{Learning-rate annealing} of the weights.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Optimizers for PINNs}
+  \begin{itemize}
+    \item Adam for early, robust progress.
+    \item Switch to \textbf{L-BFGS} for high-accuracy fine convergence.
+    \item Common recipe: Adam warm-up $\to$ L-BFGS polish.
+  \end{itemize}
+  \keyidea{PINNs frequently need second-order (L-BFGS) refinement to reach engineering accuracy.}
+\end{frame}
+
+\begin{frame}{Collocation sampling strategies}
+  \begin{itemize}
+    \item Uniform / Latin-hypercube sampling as a baseline.
+    \item \textbf{Residual-adaptive:} add points where the residual is large.
+    \item Resample each epoch to avoid overfitting a fixed point set.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Causal / time-marching training}
+  \begin{itemize}
+    \item For time-dependent PDEs, enforce earlier times \emph{before} later ones.
+    \item Prevents the network from ``cheating'' by fitting the future first.
+    \item Curriculum: expand the time window gradually.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize For LWR shock formation, causal training reproduces the correct wave propagation.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Domain decomposition}
+  \begin{itemize}
+    \item \textbf{XPINN / cPINN:} split the domain; a sub-network per region with interface conditions.
+    \item Handles large domains and sharp local features.
+    \item Parallelizes training across subdomains.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Non-dimensionalization}
+  \begin{itemize}
+    \item Rescale space, time, and field to $O(1)$ ranges.
+    \item Improves conditioning and balances loss terms.
+    \item Almost always worth doing before training.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Common failure modes}
+  \begin{itemize}
+    \item Collapsing to a trivial solution (e.g.\ $u\equiv 0$).
+    \item Stiff PDEs / sharp fronts converge slowly.
+    \item Imbalanced losses; boundary conditions violated.
+    \item Poor point sampling in important regions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Remedies checklist}
+  \begin{enumerate}
+    \item Non-dimensionalize inputs/outputs.
+    \item Use smooth activations / Fourier features.
+    \item Balance loss terms; try hard constraints.
+    \item Residual-adaptive resampling.
+    \item Causal / curriculum training.
+    \item Adam warm-up $\to$ L-BFGS.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Worked example: stiff advection--diffusion}
+  \begin{cebox}{Water resources --- small $D$, large $v$}
+    \footnotesize A sharp contaminant front forms when advection dominates diffusion.
+    \begin{itemize}
+      \item Baseline PINN smears the front (spectral bias).
+      \item Fixes: Fourier features, residual-adaptive points at the front, causal training.
+      \item Result: the sharp front is captured accurately.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Method of manufactured solutions}
+  \begin{itemize}
+    \item Pick a known $u^*$; substitute to get the source term $f$.
+    \item Train the PINN with that $f$; compare to $u^*$.
+    \item Gold-standard way to verify your implementation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Hard constraints for initial conditions}
+  \begin{itemize}
+    \item Write $u_\theta(\vec x,t)=u_0(\vec x)+t\,\mathcal{N}_\theta(\vec x,t)$.
+    \item The IC holds exactly at $t=0$.
+    \item Removes $\loss_0$ from the balancing problem.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Coupled fields and systems of PDEs}
+  \begin{itemize}
+    \item Multiple outputs (e.g.\ velocity $+$ pressure) from one network, or separate nets.
+    \item Each equation contributes a residual term.
+    \item Common in fluids (Navier--Stokes) and poroelasticity.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Gradient-enhanced PINNs}
+  \begin{itemize}
+    \item Add the derivative of the residual to the loss (gPINN).
+    \item Enforces smoother, more accurate solutions.
+    \item Extra cost per step; use when accuracy is critical.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Network size study}
+  \begin{itemize}
+    \item Too small: cannot represent the solution (underfit physics).
+    \item Too large: hard to optimize, slower.
+    \item Sweep depth/width on a validation PDE; pick the smallest that works.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Learning rate and scheduling}
+  \begin{itemize}
+    \item PINN losses are stiff; start with a modest Adam rate.
+    \item Decay on plateau; then hand off to L-BFGS.
+    \item Watch for oscillating residuals (rate too high).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Initialization and seeds}
+  \begin{itemize}
+    \item PINN results can vary across random seeds.
+    \item Report average over several seeds for fair comparisons.
+    \item Good initialization speeds convergence.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: 2-D steady heat with hard BC}
+  \begin{cebox}{Structures / thermal}
+    \footnotesize Solve $\nabla^2 u=0$ on a square plate with fixed edge temperatures.
+    Impose edges exactly via a distance function; the network learns only the interior. Converges faster and more accurately than the soft-BC version.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Escaping convergence plateaus}
+  \begin{itemize}
+    \item Re-balance loss weights.
+    \item Add residual-adaptive collocation points.
+    \item Switch optimizer (Adam $\to$ L-BFGS) or lower the rate.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Benchmarking against FEM}
+  \begin{itemize}
+    \item Compare PINN fields to a trusted FEM solution.
+    \item Report relative $L_2$ error over the domain.
+    \item Understand where (and why) the PINN is least accurate.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Reproducibility \& reporting}
+  \begin{itemize}
+    \item Fix seeds; log architecture, sampling, weights, and optimizer.
+    \item Report error metrics against references.
+    \item Share collocation strategy --- it strongly affects results.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transportation note: shock capturing}
+  \begin{cebox}{Transportation --- LWR shocks}
+    \footnotesize Stop-and-go waves are near-discontinuities. Use causal training, residual-adaptive points at the wave front, and (optionally) a small artificial viscosity for stability.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Week 10 summary}
+  \begin{takeaways}
+    \item Use smooth activations; Fourier features fight spectral bias.
+    \item Prefer hard boundary constraints; handle all BC types.
+    \item Balance loss terms deliberately --- it makes or breaks training.
+    \item Adam then L-BFGS; adaptive sampling and causality tackle stiff problems.
+  \end{takeaways}
+  \begin{block}{Next lecture}
+    PINNs III: inverse problems, extensions, and engineering applications.
+  \end{block}
+\end{frame}

@@ -1,0 +1,537 @@
+% ==================== WEEK 1 : Introduction & Mathematical Review ====================
+% Two lecture meetings. Textbook: D2L Ch.1 (Introduction) + Ch.2 (Preliminaries).
+\title[Introduction \& Review]{Introduction \& Mathematical Review}
+\subtitle{Week 1 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Distinguish artificial intelligence, machine learning, and deep learning.
+      \item Explain why deep learning matters for transportation and civil engineering.
+      \item Identify the four ingredients of every learning problem.
+      \item Classify a problem as supervised, unsupervised, or reinforcement learning.
+      \item Manipulate tensors and apply the linear algebra, calculus, and probability we will use all semester.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Chapters 1--2.
+\end{frame}
+
+\begin{frame}{Course logistics}
+  \twocol{%
+    \begin{block}{Structure}
+      \begin{itemize}
+        \item M/W lectures, 15 weeks
+        \item Instructors: A.\ Aboah, T.\ Le
+        \item Reference: \emph{Dive into Deep Learning} (D2L)
+        \item Coding in Python / PyTorch
+      \end{itemize}
+    \end{block}}{%
+    \begin{block}{Grading}
+      \begin{itemize}
+        \item Assignments: \textbf{70\%}
+        \item Term project: \textbf{30\%}
+        \item Submission via Blackboard
+      \end{itemize}
+    \end{block}}
+  \vspace{0.4em}
+  \keyidea{You will write code every week. Start assignments early; fluency compounds.}
+\end{frame}
+
+\section{Lecture 1A --- What Is Deep Learning?}
+
+\begin{frame}{AI $\supset$ Machine Learning $\supset$ Deep Learning}
+  \twocol{%
+    \begin{itemize}
+      \item \textbf{AI:} any technique making machines act ``intelligently''.
+      \item \textbf{ML:} learn behavior from \emph{data} instead of hand-coded rules.
+      \item \textbf{DL:} ML with multi-layer neural networks that \emph{learn representations}.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\scriptsize]
+      \draw[fill=NDSUlight,draw=NDSUgreen,thick,rounded corners=5pt] (-2.3,-1.7) rectangle (2.3,1.7);
+      \node[NDSUgreenD] at (0,1.42) {\textbf{AI}};
+      \draw[fill=NDSUgreen!25,draw=NDSUgreen,thick] (0,-0.2) ellipse (1.8 and 1.15);
+      \node[NDSUgreenD] at (0,0.72) {\textbf{ML}};
+      \draw[fill=NDSUgold!55,draw=NDSUgreenD,thick] (0,-0.35) ellipse (1.05 and 0.62);
+      \node {\textbf{DL}};
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{The classical pipeline vs.\ deep learning}
+  \centering
+  \begin{tikzpicture}[node distance=6mm and 9mm,font=\scriptsize]
+    \node[box] (a1) {Raw\\data};
+    \node[box,right=of a1] (a2) {Hand-crafted\\features};
+    \node[box,right=of a2] (a3) {Simple\\model};
+    \node[gbox,right=of a3] (a4) {Output};
+    \draw[conn] (a1)--(a2); \draw[conn](a2)--(a3);\draw[conn](a3)--(a4);
+    \node[above=0pt of a2,NDSUgray]{\textit{human effort}};
+    \node[box,below=9mm of a1] (b1) {Raw\\data};
+    \node[box,right=of b1] (b2) {Learned\\layer 1};
+    \node[box,right=of b2] (b3) {Learned\\layer $L$};
+    \node[gbox,right=of b3] (b4) {Output};
+    \draw[conn] (b1)--(b2);\draw[conn](b2)--(b3);\draw[conn](b3)--(b4);
+    \node[below=0pt of b2,NDSUgreenD]{\textit{features learned end-to-end}};
+  \end{tikzpicture}
+  \vspace{0.3em}
+  \keyidea{Deep learning replaces feature \emph{engineering} with feature \emph{learning}.}
+\end{frame}
+
+\begin{frame}{Why deep learning for transportation \& civil engineering?}
+  \begin{itemize}
+    \item \textbf{Perception:} detect crashes, vehicles, pedestrians, cracks from cameras and LiDAR.
+    \item \textbf{Forecasting:} predict traffic speed, flow, and travel time on a network.
+    \item \textbf{Condition assessment:} pavement (IRI/PCI), bridges, culverts from imagery.
+    \item \textbf{Surrogate modeling:} fast approximations of expensive simulations (hydraulics, structures).
+  \end{itemize}
+  \begin{cebox}{Transportation motivation}
+    A DOT has thousands of CCTV feeds. No human can watch them all. A trained model can flag incidents in seconds --- the kind of task DL excels at.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{A motivating example (D2L): the ``wake word''}
+  \begin{itemize}
+    \item Task: does a 1-second audio clip contain the word ``Alexa''?
+    \item We \emph{cannot} write rules mapping raw pressure samples $\to$ yes/no.
+    \item Instead: collect labeled examples $\{(\x_i, y_i)\}$, pick a model $f_{\vec\theta}$, and \emph{learn} $\vec\theta$.
+  \end{itemize}
+  \begin{cebox}{Transportation analog: automatic incident detection}
+    Replace ``audio clip $\to$ contains wake word'' with ``CCTV frame $\to$ contains a stopped vehicle''. Same recipe: labeled data, a model, a loss, an optimizer.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{The learning loop}
+  \centering
+  \begin{tikzpicture}[node distance=7mm and 12mm,font=\scriptsize]
+    \node[box](d){Data $\{(\x_i,y_i)\}$};
+    \node[box,right=of d](m){Model $f_{\vec\theta}$};
+    \node[box,right=of m](l){Loss $\loss$};
+    \node[gbox,right=of l](o){Update $\vec\theta$};
+    \draw[conn](d)--(m);\draw[conn](m)--(l);\draw[conn](l)--(o);
+    \draw[conn](o) to[out=-90,in=-90] (m);
+  \end{tikzpicture}
+  \vspace{0.5em}
+  \keyidea{Learning $=$ searching over parameters to minimize expected loss on \emph{unseen} data.}
+\end{frame}
+
+\begin{frame}{The four ingredients of every learning problem}
+  \begin{enumerate}
+    \item \textbf{Data} --- examples described by \emph{features}; often a design matrix $\mat{X}\in\R^{n\times d}$.
+    \item \textbf{Model} --- a parametric family $f_{\vec\theta}$ mapping inputs to predictions.
+    \item \textbf{Objective (loss)} --- a scalar measuring how wrong predictions are.
+    \item \textbf{Optimization} --- an algorithm (usually SGD) that adjusts $\vec\theta$ to reduce the loss.
+  \end{enumerate}
+  \vspace{0.3em}
+  \begin{cebox}{Mapped to an AADT model}
+    Data: road segments; Model: $\hat y=\w^\top\x+b$; Loss: squared error on traffic counts; Optimization: gradient descent on $(\w,b)$.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Ingredient 1 --- Data}
+  \begin{itemize}
+    \item Each \emph{example} (sample) is a vector of \emph{features} $\x_i\in\R^d$.
+    \item Stack $n$ examples into a design matrix $\mat{X}\in\R^{n\times d}$; labels $\y\in\R^n$.
+    \item More (relevant, clean) data almost always helps deep models.
+  \end{itemize}
+  \begin{cebox}{Road-segment dataset}
+    \footnotesize
+    \begin{tabular}{lccccl}
+      \toprule
+      segment & lanes & speed limit & \% trucks & pop.\ density & AADT ($y$)\\
+      \midrule
+      US-81 A & 4 & 65 & 18 & 1{,}200 & 24{,}500\\
+      13th St & 2 & 30 & 5  & 3{,}400 & 9{,}800\\
+      I-94 W  & 6 & 75 & 30 & 400  & 41{,}200\\
+      \bottomrule
+    \end{tabular}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Ingredients 2--4 --- Model, Objective, Optimization}
+  \begin{block}{Model}
+    A family of functions with tunable parameters, e.g.\ $f_{\vec\theta}(\x)=\w^\top\x+b$ or a deep network.
+  \end{block}
+  \begin{block}{Objective / loss}
+    Quantifies error, e.g.\ mean squared error for regression, cross-entropy for classification.
+  \end{block}
+  \begin{block}{Optimization}
+    Minibatch stochastic gradient descent: iteratively step parameters downhill on the loss.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Kinds of machine learning}
+  \begin{block}{Supervised}
+    Given $\{(\x_i,y_i)\}$, learn $\x\mapsto y$. Regression, classification, tagging, sequence learning.
+  \end{block}
+  \begin{block}{Unsupervised / self-supervised}
+    Only $\{\x_i\}$. Clustering, dimensionality reduction, generative models, pretext tasks.
+  \end{block}
+  \begin{block}{Reinforcement learning}
+    An \emph{agent} takes actions in an \emph{environment} to maximize cumulative \emph{reward} (e.g.\ ramp metering, signal control).
+  \end{block}
+\end{frame}
+
+\begin{frame}{Supervised tasks, with transportation examples}
+  \footnotesize
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Task} & \textbf{Transportation example}\\
+    \midrule
+    Regression & predict segment AADT, travel time, IRI\\
+    Binary classification & incident / no incident from a camera frame\\
+    Multiclass classification & vehicle type (car / truck / bus / bike)\\
+    Tagging (multi-label) & signs present in an image\\
+    Sequence learning & next-15-min speed from detector history\\
+    Search / ranking & retrieve similar crash reports\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{Most engineering problems reduce to regression or classification of sensor data.}
+\end{frame}
+
+\begin{frame}{Regression vs.\ classification}
+  \twocol{%
+    \textbf{Regression} --- continuous target
+    \[ y\in\R,\quad \hat y=f_{\vec\theta}(\x) \]
+    e.g.\ predict travel time (minutes).}{%
+    \textbf{Classification} --- categorical target
+    \[ y\in\{1,\dots,K\},\ \hat{\vec p}=\softmax(f_{\vec\theta}(\x)) \]
+    e.g.\ congested / free-flow / incident.}
+  \vspace{0.3em}
+  \centering
+  \begin{tikzpicture}[font=\tiny]
+    \begin{scope}
+      \draw[->,NDSUgray](0,0)--(2.6,0);\draw[->,NDSUgray](0,0)--(0,1.6);
+      \foreach \x/\y in {0.3/0.4,0.8/0.6,1.3/0.8,1.8/1.0,2.2/1.25}{\fill[NDSUgreen](\x,\y)circle(1.3pt);}
+      \draw[NDSUgreenD,thick](0.2,0.4)--(2.4,1.35);\node at (1.3,-0.3){regression};
+    \end{scope}
+    \begin{scope}[xshift=4cm]
+      \draw[->,NDSUgray](0,0)--(2.6,0);\draw[->,NDSUgray](0,0)--(0,1.6);
+      \foreach \x/\y in {0.4/1.1,0.7/1.3,0.9/0.8}{\fill[NDSUgreen](\x,\y)circle(1.5pt);}
+      \foreach \x/\y in {1.8/0.5,2.1/0.8,1.6/0.9}{\fill[NDSUgold!80!black](\x,\y)circle(1.5pt);}
+      \draw[NDSUgreenD,thick](0.2,1.5)--(2.4,0.1);\node at (1.3,-0.3){classification};
+    \end{scope}
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Unsupervised \& self-supervised learning}
+  \begin{itemize}
+    \item \textbf{Clustering:} group similar crash sites or driver-behavior profiles.
+    \item \textbf{Dimensionality reduction:} compress hundreds of loop-detector channels.
+    \item \textbf{Anomaly detection:} flag abnormal sensor readings (equipment faults).
+    \item \textbf{Self-supervised:} learn representations from unlabeled video by predicting masked frames.
+  \end{itemize}
+  \keyidea{Labels are expensive; self-supervision exploits the vast unlabeled sensor archives DOTs already own.}
+\end{frame}
+
+\begin{frame}{Reinforcement learning \& interacting with an environment}
+  \begin{itemize}
+    \item Agent observes a \emph{state}, takes an \emph{action}, receives a \emph{reward}, repeats.
+    \item Data is \emph{not} i.i.d.: actions influence future observations.
+    \item Transportation uses: adaptive signal control, ramp metering, fleet routing.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,node distance=10mm]
+    \node[box](a){Agent (controller)};
+    \node[box,right=28mm of a](e){Environment (network)};
+    \draw[conn] (a) to[out=25,in=155] node[above,font=\tiny]{action} (e);
+    \draw[conn] (e) to[out=205,in=-25] node[below,font=\tiny]{state, reward} (a);
+  \end{tikzpicture}
+  \footnotesize\\ We return to RL later in the course (mazes, control).
+\end{frame}
+
+\begin{frame}{Roots \& the road to deep learning}
+  \begin{itemize}
+    \item 1940s--60s: perceptron, early neural models.
+    \item 1980s: backpropagation popularized; connectionism.
+    \item 1998: LeNet reads handwritten digits (convolutions).
+    \item 2012: AlexNet wins ImageNet --- the modern breakthrough.
+    \item 2017--now: transformers, then large language and vision-language models.
+  \end{itemize}
+  \keyidea{The ideas are old; \emph{data} and \emph{compute} made them work.}
+\end{frame}
+
+\begin{frame}{Why now? Data, compute, algorithms}
+  \twocol{%
+    \begin{itemize}
+      \item \textbf{Data:} web- and sensor-scale datasets.
+      \item \textbf{Compute:} GPUs give $10^3$--$10^4\times$ speedups on dense linear algebra.
+      \item \textbf{Algorithms:} ReLU, dropout, normalization, Adam, attention, residual links.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\textwidth,height=3.4cm,xlabel={\scriptsize data / model size},
+        ylabel={\scriptsize performance},ticks=none,axis lines=left,every axis label/.style={NDSUgreenD}]
+        \addplot[NDSUgreen,very thick,domain=0:10,samples=60]{4/(1+exp(-0.9*(x-5)))};
+        \addplot[NDSUgray,dashed,thick,domain=0:10]{0.9+0.05*x};
+      \end{axis}
+    \end{tikzpicture}\\[-0.3em]
+    {\scriptsize solid: deep nets \quad dashed: classical}}
+\end{frame}
+
+\begin{frame}{Success stories relevant to your field}
+  \begin{multicols}{2}
+  \begin{itemize}
+    \item Autonomous-vehicle perception
+    \item Traffic speed/flow forecasting
+    \item Crash/incident detection
+    \item Pavement \& bridge inspection
+    \item Origin--destination estimation
+    \item Structural health monitoring
+    \item Flood \& rainfall-runoff modeling
+    \item Protein folding (AlphaFold)
+  \end{itemize}
+  \end{multicols}
+  \keyidea{Perception $+$ forecasting $+$ surrogate modeling covers most engineering DL use cases.}
+\end{frame}
+
+\begin{frame}{Generalization: the central goal}
+  \begin{itemize}
+    \item We minimize loss on \emph{training} data but care about \emph{unseen} data.
+    \item \textbf{Underfitting:} model too simple $\Rightarrow$ high train and test error.
+    \item \textbf{Overfitting:} model memorizes noise $\Rightarrow$ low train, high test error.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.66\textwidth,height=3.2cm,xlabel={\scriptsize model complexity},
+      ylabel={\scriptsize error},ticks=none,axis lines=left,legend style={font=\tiny,draw=none}]
+      \addplot[NDSUgreen,very thick,domain=0:10,samples=60]{2.5*exp(-0.5*x)+0.3};
+      \addplot[NDSUgold!80!black,very thick,domain=0:10,samples=60]{2.5*exp(-0.5*x)+0.05*(x-3)^2*0.35+0.3};
+      \legend{train,test}
+    \end{axis}
+  \end{tikzpicture}\\[-0.2em]
+  {\scriptsize Split data into train / validation / test. Never tune on the test set.}
+\end{frame}
+
+\begin{frame}{Lecture 1A summary}
+  \begin{takeaways}
+    \item DL learns representations end-to-end from data.
+    \item Every problem has data, a model, a loss, and an optimizer.
+    \item Know the regimes: supervised, unsupervised, reinforcement.
+    \item For transportation: perception, forecasting, condition assessment, surrogates.
+    \item The real goal is generalization, not training accuracy.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 1B --- Mathematical Preliminaries}
+
+\begin{frame}{Roadmap for the review}
+  We will refresh exactly the math used in this course (D2L Ch.\ 2):
+  \begin{enumerate}
+    \item Tensors and data manipulation
+    \item Linear algebra (vectors, matrices, norms)
+    \item Calculus (derivatives, gradients, chain rule)
+    \item Automatic differentiation
+    \item Probability and statistics
+    \item Data preprocessing
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Tensors: the data structure of deep learning}
+  \[ a\in\R,\quad \x\in\R^{d},\quad \mat{A}\in\R^{m\times n},\quad \mathsf{X}\in\R^{c\times h\times w} \]
+  \begin{itemize}
+    \item \textbf{Vector:} features of one example (a road segment).
+    \item \textbf{Matrix:} a batch --- rows are examples, columns are features.
+    \item \textbf{3D+ tensor:} an image ($C\times H\times W$); a batch of images adds an axis.
+  \end{itemize}
+  \keyidea{Everything flowing through a network is a batched multi-dimensional array.}
+\end{frame}
+
+\begin{frame}[fragile]{Creating and reshaping tensors}
+\begin{lstlisting}
+import torch
+x = torch.arange(12, dtype=torch.float32)   # 1-D, 12 elements
+X = x.reshape(3, 4)      # 3 examples x 4 features
+X.shape                  # torch.Size([3, 4])
+torch.zeros(2, 3); torch.ones(2, 3)
+torch.randn(3, 4)        # standard normal
+\end{lstlisting}
+  \begin{cebox}{Reading}
+    \footnotesize A batch of 32 detector readings, each with 4 features (flow, occupancy, speed, hour), is a tensor of shape \texttt{(32, 4)}.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}[fragile]{Indexing, slicing, and operations}
+\begin{lstlisting}
+X[:, 1]        # feature column 1 for all examples
+X[0, :]        # first example, all features
+X[X > 5]       # boolean mask selection
+X + X, X * X   # elementwise
+torch.exp(X)   # elementwise functions
+X.sum(dim=0)   # sum over examples -> per-feature totals
+\end{lstlisting}
+  \begin{itemize}
+    \item Operations are \emph{elementwise} unless they are explicit matrix ops.
+    \item \texttt{dim=0} reduces over rows; \texttt{dim=1} over columns.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Broadcasting}
+  \begin{itemize}
+    \item Align shapes from the \emph{right}; dims are compatible if equal or one is $1$.
+    \item Size-$1$ dimensions are virtually replicated --- no explicit loops.
+  \end{itemize}
+  \[ \underbrace{\mat{A}}_{3\times 1} + \underbrace{\vec b}_{1\times 4}\ \longrightarrow\ \text{result } 3\times 4 \]
+  \begin{cebox}{Standardizing a batch}
+    \footnotesize Subtract a per-feature mean vector (shape \texttt{(1,4)}) from a batch (shape \texttt{(32,4)}) --- broadcasting handles all 32 rows at once.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Linear algebra: the objects}
+  \[ \text{scalar } a,\quad \text{vector } \x=[x_1,\dots,x_d]^\top,\quad \text{matrix } \mat{A}\in\R^{m\times n} \]
+  \begin{itemize}
+    \item Transpose $\mat{A}^\top$ swaps rows and columns.
+    \item Elementwise (Hadamard) product $\mat{A}\odot\mat{B}$.
+    \item Reductions: $\sum$, mean, max over chosen axes.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Dot products and matrix multiplication}
+  \twocol{%
+    \textbf{Dot product}
+    \[ \x^\top\y=\sum_{i=1}^d x_i y_i \]
+    \textbf{Matrix--vector}
+    \[ (\mat{A}\x)_i=\sum_j A_{ij}x_j \]}{%
+    \textbf{Matrix--matrix}
+    \[ (\mat{A}\mat{B})_{ij}=\sum_k A_{ik}B_{kj} \]
+    \textbf{Cost}: $\mat{A}\mat{B}$ with $\mat{A}\in\R^{m\times k}$, $\mat{B}\in\R^{k\times n}$ is $O(mkn)$.}
+  \vspace{0.3em}
+  \keyidea{A dense layer is exactly $\mat{X}\W^\top+\bb$ --- one matrix multiply per layer.}
+\end{frame}
+
+\begin{frame}{Worked example: an AADT prediction as a dot product}
+  \begin{cebox}{Transportation}
+    A linear AADT model uses weights $\w=[300,\,-50,\,120,\,2]^\top$ for
+    (lanes, speed limit, \% trucks, pop.\ density) and bias $b=500$.
+    For a segment $\x=[4,\,65,\,18,\,1200]^\top$:
+    \begin{align*}
+      \hat y &= \w^\top\x + b\\
+      &= 300(4) - 50(65) + 120(18) + 2(1200) + 500\\
+      &= 1200 - 3250 + 2160 + 2400 + 500 = \mathbf{3010}\ \text{(scaled)}.
+    \end{align*}
+  \end{cebox}
+  \footnotesize (Features are standardized in practice; here shown raw for clarity.)
+\end{frame}
+
+\begin{frame}{Norms --- measuring size and error}
+  \begin{align*}
+    \|\x\|_2 &= \sqrt{\textstyle\sum_i x_i^2} && (L_2,\ \text{Euclidean})\\
+    \|\x\|_1 &= \textstyle\sum_i |x_i| && (L_1,\ \text{sparsity})\\
+    \|\mat{A}\|_F &= \sqrt{\textstyle\sum_{i,j} A_{ij}^2} && (\text{Frobenius})
+  \end{align*}
+  \begin{itemize}
+    \item Loss functions and regularizers are built from norms.
+    \item $L_2$ error between predicted and observed speeds; $L_1$ for robustness to outliers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Calculus: derivatives and gradients}
+  \begin{itemize}
+    \item Scalar derivative: $\displaystyle f'(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}{h}$.
+    \item Gradient of $f:\R^d\to\R$ stacks partials:
+    \[ \grad f(\x)=\Big[\tfrac{\partial f}{\partial x_1},\dots,\tfrac{\partial f}{\partial x_d}\Big]^\top. \]
+    \item It points in the direction of steepest \emph{ascent}; we step opposite it.
+  \end{itemize}
+  \keyidea{Training a network $=$ computing $\grad_{\vec\theta}\loss$ and stepping downhill.}
+\end{frame}
+
+\begin{frame}{Worked example: gradient of the squared error by hand}
+  \begin{cebox}{AADT model, single example}
+    Loss $\ell(\w)=\tfrac12(\w^\top\x - y)^2$. Using the chain rule with residual $r=\w^\top\x-y$:
+    \[ \grad_{\w}\ell = r\,\x = (\w^\top\x - y)\,\x. \]
+    If the model over-predicts ($r>0$), each weight moves \emph{down} in proportion to its feature $x_j$.
+  \end{cebox}
+  \footnotesize This is exactly the update SGD applies, one example (or minibatch) at a time.
+\end{frame}
+
+\begin{frame}{The chain rule --- engine of backpropagation}
+  For $y=f(u)$, $u=g(x)$: \(\displaystyle \frac{\dd y}{\dd x}=\frac{\dd y}{\dd u}\,\frac{\dd u}{\dd x}.\)
+  For a stack of layers $\loss=\ell_L\circ\cdots\circ\ell_1$:
+  \[ \frac{\partial\loss}{\partial\vec\theta_k}=\frac{\partial\loss}{\partial \vec z_L}\prod_{j=k+1}^{L}\frac{\partial \vec z_j}{\partial \vec z_{j-1}}\,\frac{\partial \vec z_k}{\partial\vec\theta_k}. \]
+  \keyidea{Backprop applies the chain rule once, reusing intermediate results --- linear in the number of operations.}
+\end{frame}
+
+\begin{frame}[fragile]{Automatic differentiation}
+  Frameworks build a computation graph and differentiate it for you.
+\begin{lstlisting}
+x = torch.arange(4.0, requires_grad=True)  # track gradients
+y = 2 * torch.dot(x, x)                     # y = 2 x.x
+y.backward()                                # populate x.grad
+x.grad          # tensor([ 0.,  4.,  8., 12.]) == 4x
+\end{lstlisting}
+  \begin{itemize}
+    \item You define the \emph{forward} computation; autodiff returns exact gradients.
+    \item No manual derivatives, even for millions of parameters.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Probability essentials}
+  \twocol{%
+    \begin{itemize}
+      \item Random variable $X$; distribution $P(X)$.
+      \item Expectation $\E[X]=\sum_x xP(x)$.
+      \item Conditional $P(X\mid Y)=\dfrac{P(X,Y)}{P(Y)}$.
+      \item Bayes $P(Y\mid X)=\dfrac{P(X\mid Y)P(Y)}{P(X)}$.
+    \end{itemize}}{%
+    \begin{block}{Why we care}
+      \begin{itemize}
+        \item Classifiers output $P(y\mid\x)$.
+        \item Loss $=$ negative log-likelihood.
+        \item Regularizers $=$ priors on parameters.
+      \end{itemize}
+    \end{block}}
+\end{frame}
+
+\begin{frame}{Worked example: Bayes for incident detection}
+  \begin{cebox}{Transportation}
+    A detector flags incidents. Prior incident rate $P(I)=0.01$.
+    Detector: $P(\text{alarm}\mid I)=0.9$, false alarm $P(\text{alarm}\mid \bar I)=0.05$.
+    \[ P(I\mid \text{alarm})=\frac{0.9(0.01)}{0.9(0.01)+0.05(0.99)}\approx 0.15. \]
+    Even a ``good'' detector yields many false alarms when incidents are rare --- the \emph{base-rate} problem.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Data preprocessing}
+  \begin{itemize}
+    \item Read data (CSV of detector logs), handle \emph{missing} values (impute or drop).
+    \item Encode categoricals (facility type) as one-hot vectors.
+    \item Standardize each feature: \(\displaystyle x_j \leftarrow \frac{x_j-\mu_j}{\sigma_j}.\)
+    \item Compute statistics on \emph{training} data only; reuse for val/test.
+  \end{itemize}
+  \keyidea{Garbage in, garbage out --- careful preprocessing often beats a fancier model.}
+\end{frame}
+
+\begin{frame}{Worked example: standardizing traffic features}
+  \begin{cebox}{Transportation}
+    Speeds (mph) $\{55,60,45,70,50\}$: mean $\mu=56$, std $\sigma\approx8.6$.
+    Standardized $70\to(70-56)/8.6\approx 1.63$; $45\to -1.28$.
+    Now speed, flow, and occupancy share a common scale, so no single feature dominates the gradient.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}[fragile]{Course tooling}
+\begin{lstlisting}
+# Python + PyTorch; GPU when available
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
+X = X.to(device)                 # move data to GPU
+# Same code runs on CPU or GPU
+\end{lstlisting}
+  \begin{itemize}
+    \item We will use PyTorch and (optionally) the D2L helper library.
+    \item Notebooks run locally or on Google Colab (free GPU).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 1 summary}
+  \begin{takeaways}
+    \item DL learns representations; every problem has data, model, loss, optimizer.
+    \item Tensors are the universal data structure; broadcasting avoids loops.
+    \item Linear algebra $+$ calculus $+$ probability are the daily tools.
+    \item Autodiff gives exact gradients; SGD steps downhill.
+    \item Standardize inputs and keep train/val/test strictly separate.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Fundamental Concepts I --- loss functions and gradient-based optimization.
+  \end{block}
+\end{frame}

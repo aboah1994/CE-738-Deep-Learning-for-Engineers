@@ -1,0 +1,396 @@
+% ==================== WEEK 3 : Fundamental Concepts II --- Generalization & Regularization ====================
+% Two meetings. Textbook: D2L Ch.3.6 (Generalization), Ch.5 (Weight decay, Dropout), Ch.4 (Softmax/Cross-entropy).
+\title[Fundamentals II]{Fundamental Concepts II: Generalization \& Regularization}
+\subtitle{Week 3 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Explain capacity and the bias--variance trade-off.
+      \item Design train/validation/test splits and run $k$-fold cross-validation.
+      \item Apply weight decay ($L_2$), $L_1$, dropout, and early stopping.
+      \item Derive cross-entropy from maximum likelihood and use it correctly.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 3.6, 4.1--4.5, 5.5--5.6.
+\end{frame}
+
+\section{Lecture 3A --- Generalization \& Model Selection}
+
+\begin{frame}{Training error is not what we care about}
+  \begin{itemize}
+    \item We minimize \emph{training} loss but want low error on \emph{unseen} data.
+    \item Generalization gap $=$ test error $-$ training error.
+    \item A model that memorizes the training set can fail completely in deployment.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    A speed-prediction model tuned to last month's data on one corridor may fail on a new corridor or a holiday --- that is a generalization failure.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Capacity, underfitting, overfitting}
+  \begin{itemize}
+    \item \textbf{Capacity:} the richness of functions a model can represent.
+    \item Low capacity $\to$ underfit; excessive capacity $\to$ overfit.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.66\textwidth,height=3.2cm,ticks=none,axis lines=left,
+      xlabel={\scriptsize capacity},ylabel={\scriptsize error},legend style={font=\tiny,draw=none,at={(0.98,0.98)}}]
+      \addplot[NDSUgreen,very thick,domain=0:10,samples=60]{2.6*exp(-0.5*x)+0.2};
+      \addplot[NDSUgold!80!black,very thick,domain=0:10,samples=60]{2.6*exp(-0.5*x)+0.2+0.06*(x-3)^2};
+      \draw[dashed,NDSUgray](4.2,0)--(4.2,3);
+      \legend{train,test}
+    \end{axis}
+  \end{tikzpicture}\\[-0.2em]
+  {\scriptsize The gap between the curves \emph{is} overfitting; the dashed line is the sweet spot.}
+\end{frame}
+
+\begin{frame}{Worked example: fitting speed vs.\ flow}
+  \begin{cebox}{Transportation --- polynomial degree}
+    The speed--flow relationship is gently curved.
+    \begin{itemize}
+      \item Degree 1 (line): underfits the curvature --- high bias.
+      \item Degree 3: captures the shape, generalizes well.
+      \item Degree 15: wiggles through every noisy point --- high variance, poor on new data.
+    \end{itemize}
+    Choose complexity by \emph{validation} error, not training error.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Bias--variance decomposition}
+  For squared error, expected test error splits as
+  \[ \E[(y-\hat f)^2] = \underbrace{(\text{bias})^2}_{\text{too rigid}} + \underbrace{\text{variance}}_{\text{too sensitive}} + \underbrace{\sigma^2}_{\text{irreducible}}. \]
+  \begin{itemize}
+    \item \textbf{High bias:} systematic error; the model is too simple.
+    \item \textbf{High variance:} predictions swing with the training sample.
+    \item More data reduces variance; better features/architecture reduce bias.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Model selection: three disjoint splits}
+  \begin{block}{Roles}
+    \begin{description}
+      \item[Train] fit parameters $\vec\theta$.
+      \item[Validation] choose hyperparameters ($\eta$, capacity, regularization).
+      \item[Test] one final, unbiased estimate --- touched \emph{once}.
+    \end{description}
+  \end{block}
+  \keyidea{If you pick anything using the test set, it is no longer a fair estimate of deployment performance.}
+\end{frame}
+
+\begin{frame}{$k$-fold cross-validation}
+  \centering
+  \begin{tikzpicture}[font=\tiny]
+    \foreach \i in {0,1,2,3,4}{
+      \foreach \j in {0,1,2,3,4}{
+        \ifnum\i=\j \fill[NDSUgold!70](\j*1.0,-\i*0.35) rectangle ++(0.9,0.3);
+        \else \fill[NDSUgreen!35](\j*1.0,-\i*0.35) rectangle ++(0.9,0.3);\fi}
+      \node[right] at (5.1,{-\i*0.35+0.15}){fold \the\numexpr\i+1\relax};}
+    \node at (2.3,0.55){\scriptsize gold $=$ validation, green $=$ train};
+  \end{tikzpicture}
+  \begin{itemize}
+    \item Split into $k$ folds; train on $k{-}1$, validate on the held-out fold; rotate; average.
+    \item Robust hyperparameter estimates when data is scarce.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Data leakage --- the silent killer}
+  \begin{itemize}
+    \item Standardizing with statistics from the \emph{whole} dataset leaks test info.
+    \item Random splitting of \emph{time series} lets the model peek at the future.
+    \item Duplicate or near-duplicate frames across splits inflate accuracy.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    Split traffic time series \emph{chronologically}: train on Jan--Sep, validate Oct, test Nov--Dec. Never shuffle across time.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Learning curves: does more data help?}
+  \twocol{%
+    \begin{itemize}
+      \item Plot error vs.\ training-set size.
+      \item High variance $\Rightarrow$ error keeps dropping with more data.
+      \item High bias $\Rightarrow$ curves plateau; need a richer model.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\textwidth,height=3cm,ticks=none,axis lines=left,
+        xlabel={\scriptsize data size},ylabel={\scriptsize error},legend style={font=\tiny,draw=none}]
+        \addplot[NDSUgreen,very thick,domain=1:10,samples=40]{0.3+1.5/x};
+        \addplot[NDSUgold!80!black,thick,domain=1:10,samples=40]{0.3+3.0/x};
+        \legend{train,val}
+      \end{axis}
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Empirical risk vs.\ true risk}
+  \begin{itemize}
+    \item True risk: expected loss over the data distribution $\;R(\vec\theta)=\E_{(\x,y)}[\ell]$.
+    \item We only see samples, so we minimize \emph{empirical} risk $\hat R=\frac1n\sum_i \ell_i$.
+    \item Generalization theory bounds how far $\hat R$ can be from $R$.
+  \end{itemize}
+  \keyidea{Minimizing training loss is a \emph{proxy}; more data tightens the proxy.}
+\end{frame}
+
+\begin{frame}{Inductive bias}
+  \begin{itemize}
+    \item Every model encodes assumptions about the world (its inductive bias).
+    \item CNNs assume locality and translation invariance; RNNs assume order matters.
+    \item The right bias lets a model generalize from less data.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Using a CNN for camera images (spatial bias) beats a flat model with far fewer labels.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Hyperparameters vs.\ parameters}
+  \twocol{%
+    \textbf{Parameters}
+    \begin{itemize}\item learned by optimization\item weights $\w$, biases $\bb$\end{itemize}}{%
+    \textbf{Hyperparameters}
+    \begin{itemize}\item set by you / search\item $\eta$, depth, width, $\lambda$, $p$\end{itemize}}
+  \vspace{0.3em}
+  \keyidea{Choose hyperparameters on the \emph{validation} set only.}
+\end{frame}
+
+\begin{frame}{Hyperparameter search}
+  \begin{itemize}
+    \item \textbf{Grid search:} exhaustive over a grid --- simple but costly.
+    \item \textbf{Random search:} often finds good values faster in high dimensions.
+    \item \textbf{Bayesian / Hyperband:} adaptively allocate compute to promising configs.
+  \end{itemize}
+  \footnotesize We revisit automated tuning later; for now, random search over $\eta$ and $\lambda$ is a strong default.
+\end{frame}
+
+\begin{frame}{Cross-validation for time series}
+  \begin{itemize}
+    \item Standard $k$-fold shuffles --- invalid for temporal data.
+    \item Use \emph{forward chaining}: train on $[1..t]$, validate on $t{+}1$, expand.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\tiny]
+    \foreach \i in {0,1,2}{
+      \fill[NDSUgreen!35](0,-\i*0.4) rectangle ({2+\i},-\i*0.4+0.32);
+      \fill[NDSUgold!70]({2+\i},-\i*0.4) rectangle ({3+\i},-\i*0.4+0.32);}
+    \node at (3.0,0.55){\scriptsize green train, gold validate (advancing in time)};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Choosing the right metric}
+  \footnotesize
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Problem} & \textbf{Metrics}\\
+    \midrule
+    Regression (AADT, travel time) & MAE, RMSE, $R^2$, MAPE\\
+    Balanced classification & accuracy\\
+    Imbalanced (incident detection) & precision, recall, F1, AUC\\
+    Ranking / retrieval & precision@k, NDCG\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{Accuracy misleads on rare events --- report recall and precision for incidents.}
+\end{frame}
+
+\begin{frame}{Lecture 3A summary}
+  \begin{takeaways}
+    \item Generalization, not training loss, is the goal.
+    \item Balance capacity via the bias--variance trade-off.
+    \item Use disjoint train/val/test; cross-validate (forward-chain for time series).
+    \item Match the metric to the problem; accuracy misleads on rare events.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 3B --- Regularization \& Probabilistic Losses}
+
+\begin{frame}{Weight decay ($L_2$ regularization)}
+  Add a penalty on weight magnitude:
+  \[ \loss_{\text{reg}}(\w)=\loss(\w)+\frac{\lambda}{2}\|\w\|_2^2. \]
+  The gradient step becomes
+  \[ \w \leftarrow (1-\eta\lambda)\,\w - \eta\,\grad_{\w}\loss. \]
+  \begin{itemize}
+    \item Shrinks weights toward zero each step $\Rightarrow$ smoother functions.
+    \item $\lambda$ controls strength; tune on validation data.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{$L_1$ vs.\ $L_2$}
+  \twocol{%
+    \textbf{$L_2$ (ridge)}: $\|\w\|_2^2$
+    \begin{itemize}\item shrinks all weights\item smooth, differentiable\end{itemize}
+    \textbf{$L_1$ (lasso)}: $\|\w\|_1$
+    \begin{itemize}\item drives weights to \emph{exactly} zero\item feature selection / sparsity\end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[scale=0.75,font=\tiny]
+      \draw[NDSUgray,->](-1.6,0)--(1.6,0);\draw[NDSUgray,->](0,-1.6)--(0,1.6);
+      \draw[NDSUgreen,thick](0,1)--(1,0)--(0,-1)--(-1,0)--cycle;\node[NDSUgreen] at (1.25,1.05){$L_1$};
+      \draw[NDSUgold!80!black,thick](0,0) circle(1);\node[NDSUgold!70!black] at (-1.3,1.05){$L_2$};
+      \draw[NDSUgreenD,very thick](-1.5,1.5)--(0.6,-0.6);\fill[red](0,1)circle(1.6pt);
+    \end{tikzpicture}\\[-0.2em]
+    {\scriptsize $L_1$ corners land on axes $\Rightarrow$ sparse solutions.}}
+\end{frame}
+
+\begin{frame}{Worked example: $L_2$ shrinks correlated features}
+  \begin{cebox}{Transportation}
+    An AADT model has two nearly identical features (AM count, PM count). Without regularization the fit is unstable and weights blow up in opposite directions. $L_2$ ($\lambda$) shares credit between them, yielding smaller, stabler weights that generalize to new segments.
+  \end{cebox}
+  \footnotesize Rule of thumb: try $\lambda\in\{10^{-4},10^{-3},10^{-2}\}$ and pick by validation error.
+\end{frame}
+
+\begin{frame}{Dropout}
+  \begin{itemize}
+    \item During training, randomly zero each hidden unit with probability $p$.
+    \item Rescale survivors by $1/(1-p)$ to preserve expectations.
+    \item At test time use all units (no dropping).
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,node distance=5mm]
+    \foreach \i in {1,2,3,4}{\node[neuron](a\i) at (0,{\i*0.6}){};}
+    \foreach \i in {1,2,3,4}{\node[neuron](b\i) at (2,{\i*0.6}){};}
+    \node[draw=red,cross out,minimum size=6mm] at (b2){};
+    \node[draw=red,cross out,minimum size=6mm] at (b4){};
+    \foreach \i in {1,2,3,4}\foreach \j in {1,3}{\draw[conn](a\i)--(b\j);}
+  \end{tikzpicture}\\[-0.2em]
+  {\scriptsize Dropout $\approx$ training an ensemble of sub-networks --- a strong, cheap regularizer.}
+\end{frame}
+
+\begin{frame}{Early stopping \& data augmentation}
+  \twocol{%
+    \begin{block}{Early stopping}
+      Monitor validation loss; stop when it starts rising. The epoch count becomes a regularizer.
+    \end{block}}{%
+    \begin{block}{Data augmentation}
+      Enlarge the dataset with label-preserving transforms (flips, crops, noise) --- reduces variance.
+    \end{block}}
+  \vspace{0.3em}
+  \keyidea{The best regularizer is usually \emph{more data}; augmentation approximates it for free.}
+\end{frame}
+
+\begin{frame}{Losses from maximum likelihood}
+  Assume data drawn i.i.d.\ from $P(y\mid\x;\vec\theta)$. Maximizing likelihood $=$ minimizing negative log-likelihood:
+  \[ \loss(\vec\theta)=-\frac1n\sum_{i=1}^n \log P(y_i\mid\x_i;\vec\theta). \]
+  \begin{itemize}
+    \item Gaussian output $\Rightarrow$ squared-error loss (Week 2).
+    \item Categorical output $\Rightarrow$ cross-entropy loss.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Cross-entropy for classification}
+  With softmax probabilities $\hat p_k$ and one-hot label $\y$:
+  \[ \ell(\y,\hat{\vec p}) = -\sum_{k=1}^{K} y_k \log \hat p_k = -\log \hat p_{\text{true}}. \]
+  \begin{itemize}
+    \item Heavily penalizes confident wrong predictions.
+    \item Gradient w.r.t.\ the logits is the clean form $\hat{\vec p}-\y$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: cross-entropy for a congestion state}
+  \begin{cebox}{Transportation --- 3 classes: free / moderate / congested}
+    True state $=$ congested, one-hot $\y=[0,0,1]$.
+    Model predicts $\hat{\vec p}=[0.2,0.3,0.5]$:
+    \[ \ell = -\log(0.5)=0.69. \]
+    A more confident correct model, $\hat{\vec p}=[0.05,0.05,0.9]$, gives $\ell=-\log(0.9)=0.11$ --- lower loss.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Standardization recap \& label smoothing}
+  \begin{itemize}
+    \item Standardize inputs (Week 1) --- again, an optimization aid.
+    \item \textbf{Label smoothing:} replace hard one-hot targets with slightly softened ones to reduce over-confidence.
+    \item Both are mild regularizers that often improve calibration.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{A regularized training loop}
+\begin{lstlisting}
+net = nn.Sequential(nn.Flatten(), nn.Linear(784, 10))
+loss = nn.CrossEntropyLoss()                 # logits in
+opt  = torch.optim.SGD(net.parameters(), lr=0.1,
+                       weight_decay=1e-3)     # L2 penalty
+# ... plus early stopping on validation loss, dropout in the net
+\end{lstlisting}
+  \footnotesize \texttt{weight\_decay} adds $L_2$; \texttt{nn.Dropout(p)} layers add dropout; track val loss to stop early.
+\end{frame}
+
+\begin{frame}{Weight decay as a constraint}
+  \begin{itemize}
+    \item $L_2$ penalty is equivalent to constraining $\|\w\|_2\le r$ for some radius $r$.
+    \item Optimization finds the best fit \emph{within} a ball around the origin.
+    \item Larger $\lambda$ $\Leftrightarrow$ smaller ball $\Leftrightarrow$ simpler model.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Inverted dropout in detail}
+  \begin{itemize}
+    \item Training: multiply activations by a mask, then divide by $(1-p)$.
+    \item Test: do nothing --- expectations already match.
+    \item Typical rates: $p=0.5$ for dense layers, $0.1$--$0.3$ near inputs.
+  \end{itemize}
+  \keyidea{Dropout only acts at training time; inference is deterministic.}
+\end{frame}
+
+\begin{frame}{Ensembling}
+  \begin{itemize}
+    \item Average predictions of several models trained with different seeds/subsets.
+    \item Reduces variance; almost always improves accuracy.
+    \item Cost: more compute at train and inference time.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize An ensemble of crash-risk models is more robust across counties than any single model.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Augmentation for engineering imagery}
+  \begin{itemize}
+    \item Pavement/bridge photos: flips, rotations, brightness, blur, rain/fog synthesis.
+    \item Traffic camera frames: crops, day/night color jitter, occlusions.
+    \item Keep augmentations \emph{label-preserving} and realistic for your domain.
+  \end{itemize}
+  \keyidea{Augmentation teaches invariances the sensor will actually encounter.}
+\end{frame}
+
+\begin{frame}{Worked example: picking $\lambda$ from a validation curve}
+  \begin{cebox}{Transportation}
+    Train a crack classifier at $\lambda\in\{0,10^{-4},10^{-3},10^{-2}\}$:
+    \begin{itemize}
+      \item $\lambda=0$: train acc 99\%, val 82\% (overfit).
+      \item $\lambda=10^{-3}$: train 95\%, val \textbf{90\%} (best).
+      \item $\lambda=10^{-2}$: train 88\%, val 86\% (starting to underfit).
+    \end{itemize}
+    Choose $\lambda=10^{-3}$ --- the validation peak.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Regularization and the bias--variance link}
+  \begin{itemize}
+    \item Increasing regularization raises bias, lowers variance.
+    \item The optimum minimizes their sum (the validation error).
+    \item Dropout, weight decay, early stopping, and augmentation all move along this curve.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Putting it together: a robust workflow}
+  \begin{enumerate}
+    \item Split data (chronologically for time series).
+    \item Standardize using training statistics only.
+    \item Fit; confirm it can overfit a small subset.
+    \item Add regularization; tune $\lambda$, $p$ on validation.
+    \item Early-stop on validation loss.
+    \item Report once on the untouched test set.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Week 3 summary}
+  \begin{takeaways}
+    \item Balance capacity; measure generalization on held-out data.
+    \item Regularize with weight decay, $L_1$, dropout, early stopping, augmentation.
+    \item Most losses come from maximum likelihood.
+    \item Cross-entropy $+$ softmax is the default classification loss.
+    \item Guard against leakage and over-confidence.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Linear neural networks for regression, softmax regression, and image classification.
+  \end{block}
+\end{frame}

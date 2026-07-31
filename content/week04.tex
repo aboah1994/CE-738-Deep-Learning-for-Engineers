@@ -1,0 +1,365 @@
+% ==================== WEEK 4 : Linear NNs, Softmax, Image Classification, Distribution Shift ====================
+% Two meetings. Textbook: D2L Ch.3 (Linear NN for Regression) + Ch.4 (Linear NN for Classification).
+\title[Linear NNs \& Softmax]{Linear Neural Networks, Softmax \& Image Classification}
+\subtitle{Week 4 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item View linear and softmax regression as single-layer neural networks.
+      \item Implement a regression net from scratch and with PyTorch.
+      \item Compute softmax probabilities in a numerically stable way.
+      \item Build an image-classification pipeline and measure accuracy.
+      \item Identify types of distribution shift and their risks.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 3.1--3.5, 4.1--4.7.
+\end{frame}
+
+\section{Lecture 4A --- Linear \& Softmax Regression as Networks}
+
+\begin{frame}{One neuron $=$ linear regression}
+  \twocol{%
+    \[ \hat y = \sum_{j=1}^d w_j x_j + b \]
+    \begin{itemize}
+      \item Inputs $x_j$ $\to$ weighted edges $w_j$ $\to$ sum $\to$ output.
+      \item A fully connected (dense) layer with one output.
+      \item Loss: mean squared error.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\scriptsize,node distance=3mm]
+      \node[inn](x1) at (0,1.6){$x_1$};
+      \node[inn](x2) at (0,0.8){$x_2$};
+      \node[inn](x3) at (0,0){$x_3$};
+      \node[outn](o) at (2,0.8){$\hat y$};
+      \foreach \i in {1,2,3}\draw[conn](x\i)--(o);
+    \end{tikzpicture}}
+  \vspace{0.2em}
+  \keyidea{``Neural network'' generalizes this by stacking many neurons and adding nonlinearities.}
+\end{frame}
+
+\begin{frame}{Vectorization for speed}
+  \begin{itemize}
+    \item Avoid Python loops over examples --- use batched matrix operations.
+    \item Prediction for a whole batch: $\hat{\y}=\mat{X}\w + b$.
+    \item One matrix multiply replaces $n$ scalar dot products; GPUs love this.
+  \end{itemize}
+  \begin{cebox}{Why it matters}
+    \footnotesize Scoring 1M road segments with a loop takes minutes; the vectorized version takes milliseconds.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}[fragile]{Regression net from scratch}
+\begin{lstlisting}
+w = torch.normal(0, 0.01, (d, 1), requires_grad=True)
+b = torch.zeros(1, requires_grad=True)
+
+def net(X):        return X @ w + b
+def loss(yh, y):   return ((yh - y.reshape(yh.shape))**2 / 2)
+
+for X, y in data_iter(bs, features, labels):
+    l = loss(net(X), y).sum()
+    l.backward()
+    with torch.no_grad():
+        for p in (w, b): p -= lr * p.grad / bs; p.grad.zero_()
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{The same model, concisely}
+\begin{lstlisting}
+net  = nn.Sequential(nn.Linear(d, 1))
+loss = nn.MSELoss()
+opt  = torch.optim.SGD(net.parameters(), lr=0.03)
+for X, y in train_iter:
+    opt.zero_grad(); loss(net(X), y).backward(); opt.step()
+\end{lstlisting}
+  \begin{cebox}{Transportation --- AADT regressor}
+    \footnotesize With \texttt{d=4} features (lanes, speed limit, \% trucks, density), this predicts annual average daily traffic per segment.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{From regression to classification}
+  \begin{itemize}
+    \item Many engineering decisions are categorical: incident/no-incident, vehicle class, congestion level.
+    \item We need outputs that behave like \emph{probabilities} over $K$ classes.
+    \item Softmax regression: a linear layer with $K$ outputs $+$ a softmax.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{From scores to probabilities: softmax}
+  Produce logits $\vec o = \W\x + \bb \in \R^K$, then
+  \[ \hat p_k = \softmax(\vec o)_k = \frac{e^{o_k}}{\sum_{j=1}^K e^{o_j}}. \]
+  \begin{itemize}
+    \item Outputs are positive and sum to one --- a valid distribution.
+    \item Prediction: $\hat y=\argmax_k \hat p_k$.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\tiny,node distance=2mm]
+    \node[inn](x){$\x$};\node[box,right=8mm of x](l){$\W\x+\bb$};
+    \node[gbox,right=8mm of l](s){softmax};\node[right=6mm of s]{$\hat{\vec p}$};
+    \draw[conn](x)--(l);\draw[conn](l)--(s);\draw[conn](s)--++(1.2,0);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Numerical stability of softmax}
+  Large logits overflow $e^{o_k}$. Subtract the max first:
+  \[ \hat p_k = \frac{e^{\,o_k-\max_j o_j}}{\sum_i e^{\,o_i-\max_j o_j}}. \]
+  \begin{itemize}
+    \item Shifting logits leaves softmax unchanged but avoids overflow.
+    \item In practice use the fused \texttt{CrossEntropyLoss} (log-sum-exp trick) on \emph{logits}.
+  \end{itemize}
+  \keyidea{Never compute \texttt{log(softmax(...))} by hand --- use the stable combined operation.}
+\end{frame}
+
+\begin{frame}{Cross-entropy gradient is simple}
+  With softmax output $\hat{\vec p}$ and one-hot target $\y$, the gradient w.r.t.\ the logits is
+  \[ \grad_{\vec o}\,\ell = \hat{\vec p} - \y. \]
+  \begin{itemize}
+    \item The error signal is just ``predicted minus true'' probability.
+    \item Clean, well-scaled gradients $\Rightarrow$ stable training.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Regression metrics for engineers}
+  \begin{itemize}
+    \item \textbf{MAE} $=\frac1n\sum|\hat y-y|$ --- robust, same units.
+    \item \textbf{RMSE} $=\sqrt{\frac1n\sum(\hat y-y)^2}$ --- penalizes large misses.
+    \item \textbf{MAPE} --- percentage error, good for reporting.
+    \item \textbf{$R^2$} --- fraction of variance explained.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize For travel-time models, RMSE flags the occasional big miss that frustrates travelers; MAE describes the typical error.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Nonlinear fits with a linear model}
+  \begin{itemize}
+    \item Expand features with basis functions: $[x, x^2, x^3, \sin x, \dots]$.
+    \item The model stays linear \emph{in the weights} --- still convex, still least squares.
+    \item Captures curvature (e.g.\ the speed--flow relationship) without a deep net.
+  \end{itemize}
+  \keyidea{Feature expansion is the cheapest way to add nonlinearity.}
+\end{frame}
+
+\begin{frame}{Multi-output regression}
+  \begin{itemize}
+    \item Predict several targets at once: $\hat{\y}=\W\x+\bb$, $\hat{\y}\in\R^m$.
+    \item Shares features across outputs; one network, many predictions.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Predict speed at all detectors on a corridor simultaneously --- $m$ outputs, one model.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Logistic regression: the binary case}
+  For two classes, softmax reduces to the sigmoid:
+  \[ P(y=1\mid\x)=\sigmoidf(\w^\top\x+b)=\frac{1}{1+e^{-(\w^\top\x+b)}}. \]
+  \begin{itemize}
+    \item Loss: binary cross-entropy.
+    \item Output is a calibrated-ish probability of the positive class.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Probability that a segment-hour experiences an incident, from flow/occupancy/weather.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{What cross-entropy measures}
+  \begin{itemize}
+    \item Entropy $H(p)=-\sum_k p_k\log p_k$: uncertainty of a distribution.
+    \item Cross-entropy $H(p,\hat p)=-\sum_k p_k\log\hat p_k$: cost of using $\hat p$ when truth is $p$.
+    \item Minimizing it drives $\hat p\to p$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The loss surface for softmax regression}
+  \begin{itemize}
+    \item Softmax $+$ cross-entropy is \emph{convex} in the parameters.
+    \item Gradient descent reaches the global optimum (given enough steps).
+    \item Depth (next week) trades convexity for expressive power.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Lecture 4A summary}
+  \begin{takeaways}
+    \item Linear and softmax regression are single-layer neural networks.
+    \item Vectorize everything; one matrix multiply per layer.
+    \item Feature expansion adds nonlinearity while staying convex.
+    \item Softmax generalizes logistic; cross-entropy is its maximum-likelihood loss.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 4B --- Image Classification \& Distribution Shift}
+
+\begin{frame}{Images as tensors}
+  \begin{itemize}
+    \item A grayscale image is a matrix; color adds a channel axis $C\times H\times W$.
+    \item Fashion-MNIST (D2L): $28\times28$ grayscale, 10 clothing classes.
+    \item Flatten to a $784$-vector for softmax regression (baseline).
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\tiny]
+    \foreach \x in {0,1,2}\foreach \y in {0,1,2}{
+      \fill[NDSUgreen!\the\numexpr20+30*\x+10*\y\relax] (\x*0.5,\y*0.5) rectangle ++(0.46,0.46);}
+    \node at (0.7,-0.3){\scriptsize pixels $\to$ features};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}[fragile]{Softmax classifier in a few lines}
+\begin{lstlisting}
+net  = nn.Sequential(nn.Flatten(), nn.Linear(784, 10))
+loss = nn.CrossEntropyLoss()             # takes logits
+opt  = torch.optim.SGD(net.parameters(), lr=0.1)
+for X, y in train_iter:
+    opt.zero_grad()
+    loss(net(X), y).backward()           # y = integer labels
+    opt.step()
+\end{lstlisting}
+  \footnotesize \texttt{CrossEntropyLoss} $=$ \texttt{LogSoftmax} $+$ \texttt{NLLLoss}. Baseline accuracy $\sim$83--85\%.
+\end{frame}
+
+\begin{frame}[fragile]{Measuring accuracy}
+\begin{lstlisting}
+def accuracy(y_hat, y):
+    preds = y_hat.argmax(dim=1)
+    return (preds == y).float().mean().item()
+\end{lstlisting}
+  \begin{itemize}
+    \item Report accuracy on a held-out \emph{test} set, not training data.
+    \item For imbalanced classes, also track precision, recall, and F1.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: vehicle-type classification}
+  \begin{cebox}{Transportation}
+    Classify cropped detections into \{car, truck, bus, motorcycle\}.
+    \begin{itemize}
+      \item Input: $64\times64$ RGB crop $\to$ flatten or (better) a CNN (Week 6).
+      \item Output: softmax over 4 classes; loss $=$ cross-entropy.
+      \item Class imbalance (few buses) $\Rightarrow$ weight the loss or oversample.
+    \end{itemize}
+  \end{cebox}
+  \footnotesize Flattening ignores spatial structure --- exactly what CNNs will fix.
+\end{frame}
+
+\begin{frame}{The i.i.d.\ assumption}
+  \begin{itemize}
+    \item Models assume test data is drawn from the \emph{same} distribution as training data.
+    \item Real deployments drift: new sensors, seasons, behaviors, policies.
+    \item When the assumption breaks, accuracy silently degrades.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Types of distribution shift}
+  \begin{description}
+    \item[Covariate shift] $P(\x)$ changes, $P(y\mid\x)$ fixed (new camera, lighting, weather).
+    \item[Label shift] $P(y)$ changes, $P(\x\mid y)$ fixed (incident rate rises during a storm).
+    \item[Concept shift] $P(y\mid\x)$ itself changes (a ``congested'' threshold is redefined).
+  \end{description}
+  \keyidea{Diagnosing \emph{which} shift you face determines the right fix.}
+\end{frame}
+
+\begin{frame}{Worked example: a new CCTV camera}
+  \begin{cebox}{Transportation --- covariate shift}
+    An incident detector trained on downtown cameras is deployed on a rural highway camera with different resolution and viewing angle. Inputs shifted ($P(\x)$), the task is unchanged. Fixes: collect a small labeled set from the new camera and fine-tune; apply domain adaptation; monitor confidence.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Detection \& mitigation}
+  \begin{itemize}
+    \item \textbf{Detect:} monitor input statistics, prediction confidence, and periodic audits.
+    \item \textbf{Mitigate:} importance reweighting, domain adaptation, periodic retraining, human-in-the-loop.
+    \item \textbf{Beware feedback loops:} a routing model that reroutes traffic changes the very data it later trains on.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Deployment mindset for engineers}
+  \begin{itemize}
+    \item Assume the world drifts; plan monitoring and retraining from day one.
+    \item Keep a labeled ``canary'' set to detect degradation quickly.
+    \item Log inputs and predictions for audit and continual improvement.
+  \end{itemize}
+  \keyidea{A model is not a deliverable --- the monitoring-and-retraining \emph{system} is.}
+\end{frame}
+
+\begin{frame}[fragile]{Loading an image dataset}
+\begin{lstlisting}
+from torchvision import datasets, transforms
+tfm = transforms.ToTensor()
+train = datasets.FashionMNIST(root='.', train=True,
+                              download=True, transform=tfm)
+train_iter = torch.utils.data.DataLoader(train, batch_size=256,
+                                         shuffle=True)
+\end{lstlisting}
+  \footnotesize Swap in \texttt{ImageFolder} to load your own labeled folder of traffic-camera crops.
+\end{frame}
+
+\begin{frame}{The confusion matrix}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize]
+    \node at (0,1.6){};
+    \draw[NDSUgray](0,0)grid(2,2);
+    \node at(0.5,1.5){TP};\node at(1.5,1.5){FN};
+    \node at(0.5,0.5){FP};\node at(1.5,0.5){TN};
+    \node[rotate=90] at(-0.35,1){\scriptsize actual};
+    \node at(1,2.3){\scriptsize predicted};
+  \end{tikzpicture}
+  \begin{itemize}
+    \item Rows: true class; columns: predicted class.
+    \item Diagonal $=$ correct; off-diagonal $=$ error types.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Precision, recall, F1}
+  \[ \text{Precision}=\frac{TP}{TP+FP},\quad \text{Recall}=\frac{TP}{TP+FN},\quad F_1=\frac{2\,PR}{P+R}. \]
+  \begin{itemize}
+    \item \textbf{Precision:} of the alarms raised, how many were real.
+    \item \textbf{Recall:} of the real events, how many we caught.
+    \item Trade off via the decision threshold.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: incident-classifier metrics}
+  \begin{cebox}{Transportation}
+    Over 1000 segment-hours with 20 real incidents, the model raises 30 alarms; 15 are correct.
+    \[ P=\tfrac{15}{30}=0.50,\quad R=\tfrac{15}{20}=0.75,\quad F_1=\tfrac{2(0.5)(0.75)}{1.25}=0.60. \]
+    Accuracy would be $\sim$98\% and hide the story --- recall and precision reveal it.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Class imbalance}
+  \begin{itemize}
+    \item Rare positives (incidents, defects) dominate the difficulty.
+    \item Remedies: class-weighted loss, oversampling, focal loss, threshold tuning.
+    \item Evaluate with precision--recall curves, not accuracy.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Calibration and over-confidence}
+  \begin{itemize}
+    \item Softmax probabilities are often \emph{over-confident}.
+    \item Calibrate with temperature scaling on validation data.
+    \item Matters when a downstream decision uses the probability (e.g.\ dispatch thresholds).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Correcting covariate shift}
+  \begin{itemize}
+    \item Weight each training example by $\dfrac{P_{\text{test}}(\x)}{P_{\text{train}}(\x)}$ (importance weighting).
+    \item Estimate the ratio by training a domain classifier (train vs.\ test inputs).
+    \item Reduces bias when inputs drift but the task is unchanged.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 4 summary}
+  \begin{takeaways}
+    \item Linear and softmax regression are single-layer networks; implement both.
+    \item Softmax $+$ stable cross-entropy is the standard classification head.
+    \item Flattening loses spatial structure --- motivates CNNs.
+    \item Distribution shift breaks the i.i.d.\ assumption; monitor and adapt.
+    \item Deployment is a system, not a one-off model.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Multilayer perceptrons: adding depth and nonlinearity.
+  \end{block}
+\end{frame}

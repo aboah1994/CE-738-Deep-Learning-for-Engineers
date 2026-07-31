@@ -1,0 +1,111 @@
+% ======================================================================
+%  ce738-common.sty  --  shared packages + macros for CE 738 decks
+%  Usage:  \documentclass[aspectratio=169]{beamer}
+%          \usepackage{ce738-common}
+% ======================================================================
+\ProvidesPackage{ce738-common}[2026/07/02 CE738 shared preamble]
+
+% ---- math & symbols ----
+\RequirePackage{amsmath,amssymb,amsfonts,mathtools}
+\RequirePackage{bm}
+\RequirePackage{booktabs}
+\RequirePackage{array}
+\RequirePackage{multicol}
+\RequirePackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,shapes.geometric,shapes.misc,matrix,decorations.pathreplacing}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\RequirePackage{listings}
+
+% ---- NDSU theme ----
+\usetheme{NDSU}
+
+% ---- listings (python code) ----
+\definecolor{codebg}{RGB}{245,247,246}
+\definecolor{codekw}{RGB}{0,84,64}
+\definecolor{codecm}{RGB}{120,130,125}
+\definecolor{codestr}{RGB}{170,110,0}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecm}\itshape,
+  stringstyle=\color{codestr},
+  showstringspaces=false,
+  breaklines=true,
+  columns=fullflexible,
+  frame=leftline,
+  framerule=1.2pt,
+  rulecolor=\color{NDSUgold},
+  xleftmargin=1.2em,
+  language=Python,
+  aboveskip=0.4em,belowskip=0.4em
+}
+
+% ---- handy macros ----
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\renewcommand{\vec}[1]{\bm{#1}}
+\newcommand{\mat}[1]{\bm{#1}}
+\newcommand{\x}{\vec{x}}
+\newcommand{\y}{\vec{y}}
+\newcommand{\w}{\vec{w}}
+\newcommand{\bb}{\vec{b}}
+\newcommand{\W}{\mat{W}}
+\newcommand{\loss}{\mathcal{L}}
+\newcommand{\grad}{\nabla}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\relu}{\operatorname{ReLU}}
+\newcommand{\sigmoidf}{\sigma}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+
+% key-idea box
+\newcommand{\keyidea}[1]{%
+  \begin{alertblock}{Key idea}#1\end{alertblock}}
+% takeaway list at end of a deck
+\newenvironment{takeaways}{\begin{block}{Takeaways}\begin{itemize}}{\end{itemize}\end{block}}
+
+% learning objectives frame helper
+\newcommand{\objectiveframe}[1]{%
+  \begin{frame}{Learning objectives}
+    \begin{block}{By the end of this lecture you should be able to}
+      \begin{itemize}#1\end{itemize}
+    \end{block}
+  \end{frame}}
+
+% ---- overflow / density helpers ----
+% Slightly tighter lists to fit more content without bleeding off the slide.
+\setbeamertemplate{itemize/enumerate body begin}{\small}
+\setbeamertemplate{itemize/enumerate subbody begin}{\footnotesize}
+\setbeamerfont{block title}{size=\small}
+\setlength{\leftmargini}{1.4em}
+\setlength{\leftmarginii}{1.2em}
+
+% Civil-engineering worked-example block (gold-tagged).
+\newenvironment{cebox}[1]{%
+  \setbeamercolor{block title example}{fg=NDSUink,bg=NDSUgold}%
+  \setbeamercolor{block body example}{fg=NDSUink,bg=NDSUgold!12}%
+  \begin{exampleblock}{\small\faTag~#1}\small}{\end{exampleblock}}
+
+% fallback if fontawesome tag glyph unavailable
+\providecommand{\faTag}{$\blacktriangleright$}
+
+% quick two-column helper
+\newcommand{\twocol}[2]{%
+  \begin{columns}[T]\begin{column}{0.5\textwidth}#1\end{column}%
+  \begin{column}{0.5\textwidth}#2\end{column}\end{columns}}
+
+% node styles for neural-net diagrams
+\tikzset{
+  neuron/.style={circle,draw=NDSUgreen,fill=NDSUlight,minimum size=7mm,inner sep=0pt},
+  inn/.style={circle,draw=NDSUgray,fill=white,minimum size=7mm,inner sep=0pt},
+  outn/.style={circle,draw=NDSUgreenD,fill=NDSUgold!55,minimum size=7mm,inner sep=0pt},
+  conn/.style={-{Stealth[length=1.6mm]},draw=NDSUgray!70},
+  box/.style={rounded corners=2pt,draw=NDSUgreen,fill=NDSUlight,minimum height=8mm,inner sep=3pt,align=center},
+  gbox/.style={rounded corners=2pt,draw=NDSUgreenD,fill=NDSUgold!45,minimum height=8mm,inner sep=3pt,align=center}
+}
+
+\endinput

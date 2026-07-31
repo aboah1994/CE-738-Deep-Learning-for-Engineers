@@ -1,0 +1,927 @@
+% ==================== WEEK 9 : Physics-Informed Neural Networks I ====================
+% Two meetings. Guest: Dr. Trung Le. (Not in D2L; standard PINN material.)
+\title[PINNs I]{Physics-Informed Neural Networks I: Foundations}
+\subtitle{Week 9 \textbullet\ CE 738}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Explain why physics constraints help learning in engineering.
+      \item Recall the anatomy and types of partial differential equations.
+      \item Use automatic differentiation to compute PDE residuals.
+      \item Assemble the composite PINN loss and set up a training problem.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+\section{Lecture 9A --- Motivation \& PDE Background}
+%%----INTRO ----%%
+
+% ---------------------------------------------------------
+\begin{frame}
+\titlepage
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Outline}
+\tableofcontents
+\end{frame}
+
+% ===========================================================
+%\section{The Model Problem}
+% ===========================================================
+\begin{frame}{The 1D Poisson Equation}
+\begin{block}{Strong Form}
+Find $u(x)$ such that
+\[
+-\,u''(x) = f(x), \qquad x \in (0,1),
+\]
+\[
+u(0) = 0, \qquad u(1) = 0.
+\]
+\end{block}
+
+\vspace{0.3cm}
+\begin{itemize}
+\item $f(x)$: given source term
+\item Homogeneous Dirichlet boundary conditions (for simplicity)
+\item Classic model problem for comparing discretization methods
+\item Exact solution often available for verification, e.g.\ $f(x)=\pi^2\sin(\pi x)$ gives $u(x)=\sin(\pi x)$
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Discretization Setup}
+\begin{itemize}
+\item Partition $[0,1]$ into $N$ subintervals of width $h = 1/N$
+\item Nodes: $x_i = i h, \quad i = 0, 1, \dots, N$
+\item Unknowns: approximate values $u_i \approx u(x_i)$ at interior nodes $i=1,\dots,N-1$
+\item Boundary values fixed: $u_0 = u_N = 0$
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.0]
+\draw[thick] (0,0) -- (6,0);
+\foreach \i in {0,1,2,3,4,5,6} {
+    \draw (\i,0.08) -- (\i,-0.08);
+}
+\node[below] at (0,-0.1) {$x_0$};
+\node[below] at (1,-0.1) {$x_1$};
+\node[below] at (2,-0.1) {$x_2$};
+\node[below] at (3,-0.1) {$\cdots$};
+\node[below] at (5,-0.1) {$x_{N-1}$};
+\node[below] at (6,-0.1) {$x_N$};
+\node[above] at (1.5,0.1) {$h$};
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+% ===========================================================
+%\section{Finite Difference Method}
+% ===========================================================
+\begin{frame}{Finite Difference Method: Derivation}
+\begin{itemize}
+\item Approximate the second derivative using the \textbf{central difference} formula:
+\[
+u''(x_i) \approx \frac{u(x_{i-1}) - 2u(x_i) + u(x_{i+1})}{h^2} + O(h^2)
+\]
+\item Substituting into $-u''(x_i) = f(x_i)$ gives the discrete equation at each interior node:
+\[
+-\frac{u_{i-1} - 2u_i + u_{i+1}}{h^2} = f_i, \qquad i = 1,\dots,N-1
+\]
+\item A simple, direct \textbf{pointwise} approximation of the differential operator
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Finite Difference Method: Linear System}
+Collecting equations for $i=1,\dots,N-1$ yields $A_{FD}\,\mathbf{u} = \mathbf{f}$ with
+
+\[
+A_{FD} = \frac{1}{h^2}
+\begin{pmatrix}
+2 & -1 & & & \\
+-1 & 2 & -1 & & \\
+ & \ddots & \ddots & \ddots & \\
+ & & -1 & 2 & -1 \\
+ & & & -1 & 2
+\end{pmatrix}
+\]
+
+\begin{itemize}
+\item $A_{FD}$ is $(N-1)\times(N-1)$, symmetric, tridiagonal, positive definite
+\item $\mathbf{f} = (f(x_1), f(x_2), \dots, f(x_{N-1}))^\top$ -- pointwise sampling of $f$
+\item Solve directly (Thomas algorithm) in $O(N)$ operations
+\end{itemize}
+\end{frame}
+
+% ===========================================================
+%\section{Finite Element Method}
+% ===========================================================
+\begin{frame}{Finite Element Method: Weak Form}
+\begin{itemize}
+\item Multiply by a test function $v \in H_0^1(0,1)$ and integrate by parts:
+\[
+\int_0^1 u'(x)\, v'(x)\, dx = \int_0^1 f(x)\, v(x)\, dx, \qquad \forall v \in H_0^1(0,1)
+\]
+\item Boundary terms vanish since $v(0) = v(1) = 0$
+\item This is the \textbf{variational (weak) formulation}: only first derivatives required
+\item Seek $u_h$ in a finite-dimensional subspace $V_h \subset H_0^1(0,1)$
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Linear (P1) Basis Functions}
+\begin{itemize}
+\item Use piecewise linear ``hat'' functions $\phi_i(x)$ on the same mesh:
+\[
+\phi_i(x) =
+\begin{cases}
+\dfrac{x - x_{i-1}}{h}, & x \in [x_{i-1}, x_i] \\[4pt]
+\dfrac{x_{i+1} - x}{h}, & x \in [x_i, x_{i+1}] \\[4pt]
+0, & \text{otherwise}
+\end{cases}
+\]
+\item Satisfies $\phi_i(x_j) = \delta_{ij}$ (Kronecker delta / nodal basis)
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+\draw[->] (0,0) -- (6.5,0) node[right] {$x$};
+\draw[->] (0,0) -- (0,1.4) node[above] {};
+\foreach \i in {0,1,2,3,4,5,6} \draw (\i,0.05) -- (\i,-0.05);
+\draw[thick,blue] (0,0) -- (1,0) -- (2,1) -- (3,0) -- (6,0);
+\node[below] at (2,-0.1) {$x_i$};
+\node[below] at (1,-0.1) {$x_{i-1}$};
+\node[below] at (3,-0.1) {$x_{i+1}$};
+\node[blue,above] at (2,1.05) {$\phi_i$};
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Finite Element Method: Galerkin System}
+Write $u_h(x) = \sum_{j=1}^{N-1} u_j \phi_j(x)$ and choose $v = \phi_i$:
+\[
+\sum_{j=1}^{N-1} u_j \int_0^1 \phi_j'(x)\phi_i'(x)\, dx = \int_0^1 f(x)\phi_i(x)\, dx
+\]
+
+This gives $A_{FE}\, \mathbf{u} = \mathbf{b}$, with \textbf{stiffness matrix} entries
+\[
+(A_{FE})_{ij} = \int_0^1 \phi_i'(x)\phi_j'(x)\, dx
+\]
+and \textbf{load vector}
+\[
+b_i = \int_0^1 f(x)\, \phi_i(x)\, dx
+\]
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{FEM: Element-Level Computation}
+On each element $[x_{i-1}, x_i]$ the local stiffness matrix (constant slope $\pm 1/h$) is
+\[
+K^{(e)} = \frac{1}{h}
+\begin{pmatrix} 1 & -1 \\ -1 & 1 \end{pmatrix}
+\]
+
+Assembling all elements with linear basis functions produces \emph{exactly the same matrix} as FDM:
+\[
+A_{FE} = \frac{1}{h^2}
+\begin{pmatrix}
+2 & -1 & & & \\
+-1 & 2 & -1 & & \\
+ & \ddots & \ddots & \ddots & \\
+ & & -1 & 2 & -1 \\
+ & & & -1 & 2
+\end{pmatrix} = A_{FD}
+\]
+
+\begin{alertblock}{Key Observation}
+For 1D linear elements on a uniform mesh, FEM and FDM produce the \emph{identical stiffness matrix}. The methods differ in the \textbf{right-hand side} (pointwise sampling vs.\ weighted integral of $f$).
+\end{alertblock}
+\end{frame}
+
+% ===========================================================
+%\section{Comparison}
+% ===========================================================
+\begin{frame}{Side-by-Side Comparison}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Aspect} & \textbf{FDM} & \textbf{FEM (linear)} \\
+\midrule
+Starting point & Strong form (PDE) & Weak / variational form \\
+Derivative approx. & Taylor expansion & Basis-function derivatives \\
+RHS vector & $f(x_i)$ pointwise & $\int f \phi_i\,dx$ (weighted) \\
+Regularity needed & $u \in C^2$ & $u \in H^1$ (weaker) \\
+Geometric flexibility & Poor (structured grids) & Excellent (unstructured meshes) \\
+Boundary conditions & Explicit substitution & Natural (Neumann) built-in \\
+Error norm & Pointwise, $O(h^2)$ & $L^2$, $H^1$ error estimates \\
+Matrix (uniform mesh) & Tridiagonal & Identical to FDM \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Convergence and Error Estimates}
+\begin{itemize}
+\item \textbf{FDM:} Under sufficient smoothness of $u$, the pointwise error satisfies
+\[
+\max_i |u(x_i) - u_i| = O(h^2)
+\]
+\item \textbf{FEM (linear elements):} Céa's lemma + interpolation theory give
+\[
+\|u - u_h\|_{H^1} = O(h), \qquad \|u - u_h\|_{L^2} = O(h^2)
+\]
+\item For smooth $f$ and uniform meshes, both methods achieve \textbf{second-order accuracy} at the nodes
+\item FEM error estimates hold rigorously even for \textbf{non-smooth data} or \textbf{irregular meshes}; FDM analysis becomes difficult in those cases
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Strengths and Weaknesses}
+\begin{columns}[t]
+\column{0.48\textwidth}
+\textbf{Finite Difference}
+\begin{itemize}
+\item[+] Simple to implement
+\item[+] Intuitive, minimal theory
+\item[+] Fast on structured grids
+\item[$-$] Hard to handle complex geometry
+\item[$-$] Neumann BCs need special treatment
+\item[$-$] Limited theoretical error framework
+\end{itemize}
+
+\column{0.48\textwidth}
+\textbf{Finite Element}
+\begin{itemize}
+\item[+] Natural handling of complex domains
+\item[+] Rigorous error analysis (Céa, interpolation)
+\item[+] Naturally incorporates Neumann/Robin BCs
+\item[+] Extends readily to higher order, adaptivity
+\item[$-$] More setup (weak form, assembly, quadrature)
+\item[$-$] Slightly more implementation overhead
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Numerical Example}
+Take $f(x) = \pi^2 \sin(\pi x)$, exact solution $u(x) = \sin(\pi x)$.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ccc}
+\toprule
+$N$ & FDM max error & FEM $L^2$ error \\
+\midrule
+8   & $1.7\times 10^{-2}$ & $6.0\times 10^{-3}$ \\
+16  & $4.3\times 10^{-3}$ & $1.5\times 10^{-3}$ \\
+32  & $1.1\times 10^{-3}$ & $3.8\times 10^{-4}$ \\
+64  & $2.7\times 10^{-4}$ & $9.5\times 10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+Both methods exhibit the expected $O(h^2)$ convergence rate as the mesh is refined (representative values shown for illustration).
+\end{frame}
+
+% ===========================================================
+%\section{Conclusion}
+% ===========================================================
+\begin{frame}{Summary}
+\begin{itemize}
+\item For the 1D Poisson equation on a uniform mesh with linear elements, \textbf{FDM and FEM yield the same stiffness matrix}
+\item FEM is derived from a variational principle, giving it:
+\begin{itemize}
+\item Weaker regularity requirements
+\item Rigorous, general error theory
+\item Natural extension to complex/unstructured geometries
+\end{itemize}
+\item FDM remains attractive for its \textbf{simplicity} on simple, structured domains
+\item In higher dimensions and for complex geometries, FEM's advantages become decisive
+\end{itemize}
+
+\end{frame}
+
+%%--------------%%
+%%--------------%%
+\section{Lecture 9B - Data-driven methods using neural networks}
+\begin{frame}{Why Neural Networks for PDEs?}
+\begin{itemize}
+\item Classical solvers (FDM, FEM, FVM, spectral methods) are accurate but:
+\begin{itemize}
+\item Expensive for high-dimensional problems (curse of dimensionality)
+\item Require mesh generation -- costly for complex geometries
+\item Must be re-solved from scratch for each new parameter, initial, or boundary condition
+\end{itemize}
+\item Neural networks offer:
+\begin{itemize}
+\item \textbf{Mesh-free} approximation via automatic differentiation
+\item Natural fit for high-dimensional and parametric problems
+\item Ability to \textbf{learn from data}: sensor measurements, simulations, experiments
+\item Fast inference once trained -- amortized cost across many queries
+\end{itemize}
+\item Emerging paradigm: blend physics (governing equations) with data (observations)
+\end{itemize}
+\end{frame}
+
+
+% ---------------------------------------------------------
+\begin{frame}{Two Broad Paradigms}
+\begin{block}{1. Physics-Informed Neural Networks (PINNs)}
+Approximate a \emph{single} PDE solution $u(x,t)$ directly, embedding the governing equation into the loss function.
+\end{block}
+
+\begin{block}{2. Operator Learning}
+Learn the \emph{solution operator} $\mathcal{G}: f \mapsto u$ mapping inputs (coefficients, forcing terms, initial conditions) to solutions, so new instances can be solved instantly. Examples: DeepONet, Fourier Neural Operator (FNO).
+\end{block}
+
+\vspace{0.2cm}
+Both fall under the umbrella of \textbf{scientific machine learning (SciML)}.
+\end{frame}
+
+% ===========================================================
+\section{Physics-Informed Neural Networks (PINNs)}
+% ===========================================================
+\begin{frame}{Problem Setup}
+Consider a general PDE on domain $\Omega$:
+\[
+\mathcal{N}[u](x,t) = f(x,t), \qquad x \in \Omega,\; t \in [0,T]
+\]
+with initial and boundary conditions
+\[
+u(x,0) = u_0(x), \qquad \mathcal{B}[u](x,t) = g(x,t), \quad x \in \partial\Omega
+\]
+
+\begin{itemize}
+\item $\mathcal{N}$: differential operator (e.g., $\partial_t - \nu \Delta$ for heat equation)
+\item Goal: approximate $u(x,t)$ with a neural network $u_\theta(x,t)$
+\item Key idea (Raissi, Perdikaris, Karniadakis, 2019): use \textbf{automatic differentiation} to compute PDE residuals directly from the network
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{PINN Architecture}
+\begin{center}
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=1.1cm and 1.6cm,
+  neuron/.style={circle, draw, minimum size=0.6cm},
+  box/.style={rectangle, draw, rounded corners, minimum width=2.6cm, minimum height=0.9cm, align=center}
+]
+\node[box] (input) {$(x,t)$};
+\node[box, right=of input] (nn) {Neural Network\\ $u_\theta(x,t)$};
+\node[box, right=of nn] (ad) {Automatic\\ Differentiation};
+\node[box, below=1.3cm of ad] (pde) {PDE residual\\ $r_\theta = \mathcal{N}[u_\theta]-f$};
+\node[box, below=1.3cm of nn] (data) {Data / IC / BC\\ mismatch};
+\node[box, below right=1.6cm and -0.3cm of ad, minimum width=3.4cm] (loss) {Total Loss\\ $\mathcal{L} = \mathcal{L}_{data}+\mathcal{L}_{PDE}+\mathcal{L}_{BC}$};
+
+\draw[-{Latex}] (input) -- (nn);
+\draw[-{Latex}] (nn) -- (ad);
+\draw[-{Latex}] (ad) -- (pde);
+\draw[-{Latex}] (nn) -- (data);
+\draw[-{Latex}] (pde) -- (loss);
+\draw[-{Latex}] (data) -- (loss);
+\draw[-{Latex}, dashed] (loss.west) to[out=180,in=270] node[left,pos=0.5]{backprop} (nn.south);
+\end{tikzpicture}%
+}
+\end{center}
+\begin{itemize}
+\item Derivatives $u_x, u_t, u_{xx}, \dots$ obtained \emph{exactly} via autodiff -- no discretization error
+\item Network trained by minimizing the combined loss with gradient descent
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{PINN Loss Function}
+\[
+\mathcal{L}(\theta) = \underbrace{\lambda_{data}\,\mathcal{L}_{data}}_{\text{fit observed data}} + \underbrace{\lambda_{PDE}\,\mathcal{L}_{PDE}}_{\text{enforce physics}} + \underbrace{\lambda_{BC}\,\mathcal{L}_{BC}}_{\text{boundary/initial conditions}}
+\]
+
+with
+\[
+\mathcal{L}_{PDE} = \frac{1}{N_r}\sum_{i=1}^{N_r} \big|\mathcal{N}[u_\theta](x_i,t_i) - f(x_i,t_i)\big|^2
+\]
+\[
+\mathcal{L}_{BC} = \frac{1}{N_b}\sum_{i=1}^{N_b} \big|\mathcal{B}[u_\theta](x_i,t_i) - g(x_i,t_i)\big|^2
+\]
+\[
+\mathcal{L}_{data} = \frac{1}{N_d}\sum_{i=1}^{N_d} \big|u_\theta(x_i,t_i) - u_i^{\text{obs}}\big|^2
+\]
+
+\begin{itemize}
+\item Residual/collocation points $(x_i,t_i)$ sampled randomly or on a grid -- no mesh required
+\item Weights $\lambda_{data}, \lambda_{PDE}, \lambda_{BC}$ balance competing objectives
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Training a PINN: Algorithm}
+\begin{enumerate}
+\item Sample collocation points in $\Omega \times [0,T]$ and on boundaries
+\item Initialize network parameters $\theta$ (e.g., fully connected network with $\tanh$ activations)
+\item Forward pass: compute $u_\theta(x,t)$
+\item Use automatic differentiation to compute required derivatives (e.g., $u_{xx}, u_t$)
+\item Assemble total loss $\mathcal{L}(\theta)$
+\item Backpropagate and update $\theta$ (Adam, then often L-BFGS for fine convergence)
+\item Repeat until convergence
+\end{enumerate}
+
+\vspace{0.3cm}
+\begin{alertblock}{Note}
+No linear system, no mesh, no time-stepping scheme -- the entire space-time solution is represented by one continuous, differentiable function.
+\end{alertblock}
+\end{frame}
+
+% ===========================================================
+\section{Operator Learning}
+% ===========================================================
+\begin{frame}{Beyond a Single Solution: Learning Operators}
+\begin{itemize}
+\item A PINN learns one solution for one instance of the PDE (fixed $f$, fixed initial/boundary data)
+\item \textbf{Operator learning} instead learns the mapping
+\[
+\mathcal{G}_\theta : \; \text{input function } a(x) \;\longmapsto\; \text{solution } u(x)
+\]
+\item Once trained, $\mathcal{G}_\theta$ generalizes across an entire family of inputs (e.g., different forcing terms, initial conditions, or coefficient fields)
+\item Enables real-time solving: train once (offline, expensive), then evaluate instantly (online, cheap)
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{DeepONet}
+Based on the Universal Approximation Theorem for Operators (Chen \& Chen, 1995), formalized by Lu et al.\ (2021).
+
+\begin{itemize}
+\item Two sub-networks:
+\begin{itemize}
+\item \textbf{Branch net}: encodes the input function $a(x)$ sampled at fixed sensor points $\{x_1,\dots,x_m\}$
+\item \textbf{Trunk net}: encodes the query location $y$ where the output is evaluated
+\end{itemize}
+\item Output formed as an inner product:
+\[
+\mathcal{G}_\theta(a)(y) = \sum_{k=1}^{p} b_k(a(x_1),\dots,a(x_m)) \cdot t_k(y)
+\]
+\item $b_k$: branch outputs, $t_k$: trunk outputs
+\item Learns a basis $\{t_k(y)\}$ and coefficients $\{b_k\}$ simultaneously from data
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{DeepONet Architecture}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=0.9cm and 1.4cm,
+  box/.style={rectangle, draw, rounded corners, minimum width=2.6cm, minimum height=0.8cm, align=center}
+]
+\node[box] (a) {Input function\\ $a(x_1),\dots,a(x_m)$};
+\node[box, below=of a] (branch) {Branch Net};
+\node[box, right=3.2cm of a] (y) {Query point $y$};
+\node[box, below=of y] (trunk) {Trunk Net};
+\node[box, below=1.6cm of branch, xshift=1.6cm, minimum width=3cm] (dot) {Dot product $\sum_k b_k t_k$};
+\node[box, below=of dot] (out) {$\mathcal{G}_\theta(a)(y)$};
+
+\draw[-{Latex}] (a) -- (branch);
+\draw[-{Latex}] (y) -- (trunk);
+\draw[-{Latex}] (branch) -- (dot);
+\draw[-{Latex}] (trunk) -- (dot);
+\draw[-{Latex}] (dot) -- (out);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+\item Trained on many pairs $(a^{(i)}, u^{(i)})$ from simulation or experimental data
+\item Generalizes to unseen input functions at inference time
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Fourier Neural Operator (FNO)}
+Li et al.\ (2021): learns operators by parameterizing integral kernels in \textbf{Fourier space}.
+
+\begin{itemize}
+\item Core building block -- Fourier layer:
+\[
+v_{l+1}(x) = \sigma\Big( W v_l(x) + \mathcal{F}^{-1}\big(R_\phi \cdot \mathcal{F}(v_l)\big)(x) \Big)
+\]
+\item $\mathcal{F}$: Fourier transform, $R_\phi$: learnable transformation truncated to low Fourier modes
+\item Convolution in physical space becomes efficient multiplication in Fourier space
+\item \textbf{Resolution-invariant}: trained at one grid resolution, evaluated at another
+\item Well suited to problems with translation-invariant structure (e.g., Navier--Stokes, Darcy flow)
+\end{itemize}
+\end{frame}
+
+% ===========================================================
+\section{Comparison}
+% ===========================================================
+\begin{frame}{PINNs vs.\ Operator Learning}
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\footnotesize
+\begin{tabular}{p{2.1cm}p{3.9cm}p{3.9cm}}
+\toprule
+\textbf{Aspect} & \textbf{PINNs} & \textbf{DeepONet / FNO} \\
+\midrule
+Learns & One solution instance & Solution operator (many instances) \\
+Input & Space-time coordinates & Function ($a(x)$, IC, coefficients) \\
+Training data & Physics residuals (+ data) & Paired input-output simulations \\
+Retraining & Needed for new instance & Not needed -- generalizes \\
+Mesh & Mesh-free, collocation pts. & Often grid-based (esp.\ FNO) \\
+Cost & Cheap offline, one-off & Expensive offline, instant online \\
+Best for & Inverse problems, sparse data & Many-query, real-time surrogates \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Neural Networks vs.\ Classical Numerical Methods}
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\footnotesize
+\begin{tabular}{p{2.3cm}p{3.9cm}p{3.9cm}}
+\toprule
+\textbf{Aspect} & \textbf{FDM / FEM} & \textbf{Neural Network Methods} \\
+\midrule
+Discretization & Mesh required & Mesh-free (PINN) or grid-flexible \\
+Error control & Rigorous, well-understood & Empirical, less mature theory \\
+High dimensions & Curse of dimensionality & More robust in high-$d$ \\
+Data assimilation & Requires separate framework & Naturally incorporated in loss \\
+Solving new instance & Full re-solve & Instant (if operator learned) \\
+Setup cost & Low (per solve) & High (upfront, offline) \\
+Maturity & Decades of validated theory & Rapidly evolving research area \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+
+% ===========================================================
+\section{Challenges and Applications}
+% ===========================================================
+\begin{frame}{Key Challenges}
+\begin{itemize}
+\item \textbf{Training difficulty}: PDE loss landscapes are often stiff and ill-conditioned; competing loss terms can be hard to balance
+\item \textbf{Spectral bias}: neural networks tend to learn low-frequency components faster, struggling with sharp gradients or high-frequency solutions
+\item \textbf{Lack of convergence guarantees}: unlike FEM/FDM, error bounds are not yet fully rigorous
+\item \textbf{Enforcing hard constraints}: exact satisfaction of boundary conditions or conservation laws can be difficult (soft penalty vs.\ hard-constrained architectures)
+\item \textbf{Generalization}: operator learning models can struggle to extrapolate outside the training distribution
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------
+\begin{frame}{Applications}
+\begin{itemize}
+\item \textbf{Fluid dynamics}: Navier--Stokes surrogates, turbulence modeling, aerodynamics
+\item \textbf{Inverse problems}: recovering unknown coefficients (e.g., material properties) from sparse sensor data
+\item \textbf{Biomedical modeling}: blood flow, tumor growth, cardiac electrophysiology
+\item \textbf{Climate and weather}: fast emulators for expensive climate simulations
+\item \textbf{Materials science}: phase-field models, microstructure evolution
+\item \textbf{Design optimization}: rapid many-query evaluation for engineering design loops
+\end{itemize}
+\end{frame}
+
+% ===========================================================
+\section{Conclusion}
+% ===========================================================
+\begin{frame}{Summary}
+\begin{itemize}
+\item Neural network methods offer a fundamentally different approach to solving PDEs: \textbf{learning from physics and data} rather than discretizing operators on a mesh
+\item \textbf{PINNs} embed governing equations directly into the training loss via automatic differentiation -- ideal for single-instance and inverse problems
+\item \textbf{Operator learning} (DeepONet, FNO) learns entire solution operators -- ideal for many-query and real-time scenarios
+\item These methods complement, rather than replace, classical solvers: best suited where classical methods are expensive, high-dimensional, data-driven, or lack a known governing equation
+\item Active area of ongoing research: theory, architectures, and scalability are advancing rapidly
+\end{itemize}
+\end{frame}
+
+
+%%--------------%%
+%%--------------%%
+\section{Lecture 9C- Motivation for PINNs}
+\begin{frame}{Data-driven vs.\ physics-based modeling}
+  \twocol{%
+    \begin{block}{Pure data-driven}
+      Flexible, but needs lots of data and may violate physics.
+    \end{block}}{%
+    \begin{block}{Pure physics (FEM/FDM)}
+      Accurate, but expensive meshing and slow for inverse/real-time use.
+    \end{block}}
+  \vspace{0.4em}
+  \keyidea{PINNs blend both: a neural network constrained to obey known physical laws.}
+\end{frame}
+
+\begin{frame}{What is a PINN?}
+  \begin{itemize}
+    \item Represent the solution field $u(\vec x, t)$ with a neural network $u_\theta$.
+    \item Train it to fit any data \emph{and} to satisfy the governing PDE.
+    \item Derivatives come from automatic differentiation --- \emph{mesh-free}.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,node distance=6mm]
+    \node[box](in){$(\vec x,t)$};
+    \node[box,right=of in](nn){NN $u_\theta$};
+    \node[gbox,right=of nn](u){$\hat u$};
+    \node[box,below=5mm of u](pde){PDE residual\\via autodiff};
+    \draw[conn](in)--(nn);\draw[conn](nn)--(u);\draw[conn](u)--(pde);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Why PINNs for civil engineering?}
+  \begin{itemize}
+    \item \textbf{Transportation:} traffic flow follows conservation PDEs (LWR).
+    \item \textbf{Water resources:} diffusion/advection for contaminant and groundwater flow, flood routing.
+    \item \textbf{Structures:} elasticity, beam and plate equations, heat in mass concrete.
+  \end{itemize}
+  \keyidea{Governing equations are known --- PINNs enforce them where data is sparse.}
+\end{frame}
+
+\begin{frame}{Anatomy of a PDE problem}
+  A PDE plus conditions defines a well-posed problem:
+  \begin{align*}
+    \mathcal{N}[u](\vec x,t) &= 0, && \vec x\in\Omega,\ t\in[0,T] && \text{(governing eq.)}\\
+    u(\vec x,t) &= g(\vec x,t), && \vec x\in\partial\Omega && \text{(boundary)}\\
+    u(\vec x,0) &= u_0(\vec x), && \vec x\in\Omega && \text{(initial)}
+  \end{align*}
+  \begin{itemize}
+    \item $\mathcal{N}$ is a differential operator (possibly nonlinear).
+    \item Boundary/initial conditions make the solution unique.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Types of PDEs}
+  \begin{description}
+    \item[Elliptic] steady state (Poisson: $\nabla^2 u=f$) --- e.g.\ steady groundwater head.
+    \item[Parabolic] diffusion in time (heat: $u_t=\alpha u_{xx}$) --- e.g.\ contaminant spread.
+    \item[Hyperbolic] wave/transport ($u_{tt}=c^2 u_{xx}$) --- e.g.\ traffic and flood waves.
+  \end{description}
+\end{frame}
+
+\begin{frame}{Canonical examples}
+  \begin{block}{Heat / diffusion}\( u_t = \alpha\, u_{xx} \)\end{block}
+  \begin{block}{Burgers' equation (nonlinear)}\( u_t + u\,u_x = \nu\, u_{xx} \)\end{block}
+  \begin{block}{Poisson (steady state)}\( \nabla^2 u = f \)\end{block}
+\end{frame}
+
+\begin{frame}{Transportation PDE: the LWR traffic model}
+  Conservation of vehicles gives a first-order hyperbolic PDE for density $\rho(x,t)$:
+  \[ \frac{\partial \rho}{\partial t} + \frac{\partial q(\rho)}{\partial x} = 0,\qquad q(\rho)=\rho\,v(\rho). \]
+  \begin{itemize}
+    \item $q$ is flow, $v(\rho)$ a speed--density relation (e.g.\ Greenshields).
+    \item Produces shock waves (stop-and-go) and rarefactions.
+  \end{itemize}
+  \keyidea{A PINN can reconstruct $\rho(x,t)$ from sparse detectors while obeying conservation.}
+\end{frame}
+
+\begin{frame}{Water-resources PDE: advection--diffusion}
+  Contaminant concentration $c(x,t)$:
+  \[ \frac{\partial c}{\partial t} + v\frac{\partial c}{\partial x} = D\frac{\partial^2 c}{\partial x^2}. \]
+  \begin{itemize}
+    \item Advection ($v$) transports; diffusion ($D$) spreads.
+    \item Same structure as Burgers with a source --- a natural PINN target.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Strong vs.\ weak form}
+  \begin{itemize}
+    \item \textbf{Strong form:} satisfy the PDE pointwise (standard PINN residual).
+    \item \textbf{Weak/variational form:} satisfy an integral identity (Deep Ritz, VPINN).
+    \item Weak forms lower the differentiability requirement on $u_\theta$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Classical solvers and their limits}
+  \begin{itemize}
+    \item FDM/FEM discretize the domain into grids/meshes.
+    \item Accurate and mature, but: meshing complex geometry is costly.
+    \item Inverse problems and high dimensions are expensive.
+  \end{itemize}
+  \keyidea{PINNs are attractive precisely where meshing or inversion is painful.}
+\end{frame}
+
+\begin{frame}{Lecture 9A summary}
+  \begin{takeaways}
+    \item PINNs embed physical laws into neural-network training.
+    \item A PDE problem needs a governing equation plus boundary/initial conditions.
+    \item Civil examples: LWR traffic, advection--diffusion, elasticity, heat.
+    \item PINNs shine where meshing or inversion is hard.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 9B --- Building a PINN}
+
+\begin{frame}{Representing the solution with a network}
+  \begin{itemize}
+    \item Inputs are coordinates $(\vec x, t)$; output is the field value $u_\theta$.
+    \item Smooth activations (\texttt{tanh}) so higher derivatives exist.
+    \item The same network is queried at any point --- continuous, mesh-free.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Derivatives for free}
+  \begin{itemize}
+    \item $u_\theta(\vec x,t)$ is differentiable w.r.t.\ its \emph{inputs}.
+    \item Autodiff yields exact $u_t, u_x, u_{xx},\dots$ at any point.
+    \item Compose them to evaluate the PDE operator $\mathcal{N}[u_\theta]$ --- no finite differences.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Computing a PDE residual}
+\begin{lstlisting}
+x.requires_grad_(True); t.requires_grad_(True)
+u    = net(torch.cat([x, t], dim=1))
+u_t  = grad(u, t, torch.ones_like(u), create_graph=True)[0]
+u_x  = grad(u, x, torch.ones_like(u), create_graph=True)[0]
+u_xx = grad(u_x, x, torch.ones_like(u_x), create_graph=True)[0]
+f = u_t + u * u_x - nu * u_xx        # Burgers' residual
+\end{lstlisting}
+  \footnotesize \texttt{create\_graph=True} lets us differentiate derivatives again.
+\end{frame}
+
+\begin{frame}{Collocation points}
+  \begin{itemize}
+    \item Sample interior points to enforce the PDE residual.
+    \item Sample boundary/initial sets for those conditions.
+    \item Random or quasi-random (Latin hypercube) sampling; can be resampled.
+  \end{itemize}
+  \keyidea{No mesh --- only points. Attractive for complex geometry and high dimensions.}
+\end{frame}
+
+\begin{frame}{The composite PINN loss}
+  \[ \loss(\theta) = \lambda_r\loss_{r} + \lambda_b\loss_{b} + \lambda_0\loss_{0} + \lambda_d\loss_{d} \]
+  \begin{align*}
+    \loss_r &= \tfrac1{N_r}\textstyle\sum_i |\mathcal{N}[u_\theta](\vec x_i,t_i)|^2 && \text{(PDE)}\\
+    \loss_b &= \tfrac1{N_b}\textstyle\sum_j |u_\theta - g|^2, \quad
+    \loss_0 = \tfrac1{N_0}\textstyle\sum_k |u_\theta - u_0|^2
+  \end{align*}
+  \keyidea{The PDE residual is an endless supply of ``labels'' --- physics regularizes the network.}
+\end{frame}
+
+\begin{frame}{The data term (hybrid models)}
+  \[ \loss_d = \frac1{N_d}\sum_i |u_\theta(\vec x_i,t_i)-u_i^{\text{obs}}|^2. \]
+  \begin{itemize}
+    \item Anchor the solution to measurements where available.
+    \item Physics fills in the unmeasured regions.
+    \item Balancing $\lambda_d$ vs.\ $\lambda_r$ matters (Week 10).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: 1-D heat conduction}
+  \begin{cebox}{Structures / water resources --- $u_t=\alpha u_{xx}$}
+    \footnotesize
+    \begin{itemize}
+      \item Domain $x\in[0,1]$, $t\in[0,1]$; $u(x,0)=\sin(\pi x)$; $u(0,t)=u(1,t)=0$.
+      \item Residual $f=u_t-\alpha u_{xx}$ at interior collocation points.
+      \item Loss $=\loss_r+\loss_b+\loss_0$; train $u_\theta$ to match the analytic decay $e^{-\alpha\pi^2 t}\sin(\pi x)$.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: LWR traffic density}
+  \begin{cebox}{Transportation --- $\rho_t + (\rho v(\rho))_x = 0$}
+    \footnotesize
+    \begin{itemize}
+      \item Speed--density: $v(\rho)=v_f(1-\rho/\rho_{\max})$ (Greenshields).
+      \item Collocation points across a corridor $\times$ time.
+      \item Data term anchors $\rho$ at detector locations; PINN reconstructs the full space--time density and captures shock formation.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Training a PINN}
+  \begin{itemize}
+    \item Optimizer: Adam warm-up, then L-BFGS to fine-tune (Week 10).
+    \item Non-dimensionalize inputs/outputs for conditioning.
+    \item Monitor each loss term separately.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Sanity checks}
+  \begin{itemize}
+    \item Verify autodiff derivatives against a known analytic solution.
+    \item Check that boundary/initial losses actually decrease.
+    \item Start with a simple linear PDE before nonlinear ones.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{A brief history}
+  \begin{itemize}
+    \item 1990s: early neural PDE solvers (Lagaris et al.).
+    \item 2019: Raissi, Perdikaris \& Karniadakis formalize PINNs.
+    \item Since: rapid growth across engineering and science.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Networks as PDE solution approximators}
+  \begin{itemize}
+    \item Universal approximation (Week 5) guarantees a network \emph{can} represent the solution.
+    \item Smoothness of \texttt{tanh}/sin gives well-defined derivatives.
+    \item Training searches for the parameters that satisfy the physics.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{The PINN training loop}
+\begin{lstlisting}
+for step in range(N):
+    Lr = residual_loss(net, x_col, t_col)     # PDE
+    Lb = boundary_loss(net, x_bc, t_bc, g)    # BC
+    L0 = initial_loss(net, x_ic, u0)          # IC
+    loss = wr*Lr + wb*Lb + w0*L0
+    opt.zero_grad(); loss.backward(); opt.step()
+\end{lstlisting}
+  \footnotesize The residual is recomputed with fresh autodiff derivatives each step.
+\end{frame}
+
+\begin{frame}{Time as an input dimension}
+  \begin{itemize}
+    \item Time-dependent PDEs take $(\vec x,t)$ as network inputs.
+    \item The network learns the whole space--time solution at once.
+    \item No time-stepping --- but causality must be encouraged (Week 10).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Multi-dimensional problems}
+  \begin{itemize}
+    \item 2-D/3-D domains simply add input coordinates $(x,y,z,t)$.
+    \item Autodiff still delivers all needed partials.
+    \item Point sampling scales better than meshing in high dimensions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{PINN derivatives vs.\ finite differences}
+  \begin{itemize}
+    \item Finite differences approximate derivatives on a grid (truncation error).
+    \item Autodiff derivatives are \emph{exact} for the network.
+    \item No grid spacing to choose; accuracy limited only by the network fit.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: Poisson equation}
+  \begin{cebox}{Structures / heat --- $\nabla^2 u = f$}
+    \footnotesize Steady-state temperature or deflection field. Interior collocation enforces $\nabla^2 u_\theta - f = 0$; boundary points enforce the prescribed values. A pure boundary-value problem --- no time dimension.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Choosing collocation density}
+  \begin{itemize}
+    \item Too few points $\Rightarrow$ under-constrained, spurious solutions.
+    \item Too many $\Rightarrow$ slow training.
+    \item Concentrate points where the solution varies rapidly.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Boundary and initial sampling}
+  \begin{itemize}
+    \item Sample the boundary and $t=0$ densely enough to pin the solution.
+    \item Imbalanced sampling biases which conditions are satisfied.
+    \item Match the sampling to the geometry of $\partial\Omega$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Monitoring convergence}
+  \begin{itemize}
+    \item Track $\loss_r,\loss_b,\loss_0$ separately, not just the total.
+    \item A flat residual with rising boundary loss signals imbalance.
+    \item Compare to an analytic or FEM reference when available.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Visualizing the residual}
+  \begin{itemize}
+    \item Plot $|\mathcal{N}[u_\theta]|$ over the domain.
+    \item Hot spots reveal where the network violates physics.
+    \item Guides adaptive resampling (Week 10).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{PINN as a differentiable surrogate}
+  \begin{itemize}
+    \item Once trained, $u_\theta$ evaluates instantly at any point.
+    \item Differentiable w.r.t.\ inputs \emph{and} parameters --- useful for design/control.
+    \item A stepping stone toward digital twins (Week 11).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What can go wrong (preview)}
+  \begin{itemize}
+    \item Spectral bias smears sharp features.
+    \item Imbalanced loss terms.
+    \item Stiff PDEs converge slowly.
+  \end{itemize}
+  \footnotesize We tackle all of these next lecture.
+\end{frame}
+
+\begin{frame}{Week 9 summary}
+  \begin{takeaways}
+    \item PINNs represent a PDE solution with a network and enforce physics via autodiff.
+    \item Collocation points supply the constraint everywhere --- no mesh.
+    \item The loss combines PDE, boundary, initial, and optional data terms.
+    \item Civil examples: heat conduction and LWR traffic density.
+  \end{takeaways}
+  \begin{block}{Next lecture}
+    PINNs II: architectures, training dynamics, and practical challenges.
+  \end{block}
+\end{frame}

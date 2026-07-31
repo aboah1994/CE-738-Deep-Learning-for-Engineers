@@ -1,0 +1,314 @@
+% ==================== WEEK 11 : Physics-Informed Neural Networks III ====================
+\title[PINNs III]{Physics-Informed Neural Networks III: Inverse Problems \& Applications}
+\subtitle{Week 11 \textbullet\ CE 738}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Formulate inverse problems (parameter/field discovery) with PINNs.
+      \item Survey PINN variants and operator-learning approaches.
+      \item Connect PINNs to transportation, water, and structural applications.
+      \item Weigh PINN strengths against classical solvers.
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+\section{Lecture 11A --- Inverse Problems \& Extensions}
+
+\begin{frame}{Forward vs.\ inverse}
+  \twocol{%
+    \begin{block}{Forward}
+      Physics known $\Rightarrow$ predict the field $u$.
+    \end{block}}{%
+    \begin{block}{Inverse}
+      Sparse measurements of $u$ $\Rightarrow$ infer unknown parameters $\lambda$ (or a source / property).
+    \end{block}}
+  \vspace{0.3em}
+  \keyidea{PINNs shine at inverse problems: make the unknown $\lambda$ a trainable parameter alongside $\theta$.}
+\end{frame}
+
+\begin{frame}{Inverse PINN formulation}
+  Unknown coefficient $\lambda$ enters the operator $\mathcal{N}_\lambda$:
+  \[ \min_{\theta,\lambda}\ \lambda_d\underbrace{\tfrac1{N_d}\textstyle\sum_i|u_\theta(\vec x_i)-u_i^{\text{obs}}|^2}_{\text{fit data}}
+     + \lambda_r\underbrace{\tfrac1{N_r}\textstyle\sum_j|\mathcal{N}_\lambda[u_\theta](\vec x_j)|^2}_{\text{obey physics}} \]
+  \begin{itemize}
+    \item Data anchors the solution; physics fills unmeasured regions.
+    \item Recovers diffusivity, viscosity, sources, or material properties.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: discover an unknown parameter}
+  \begin{cebox}{Water resources --- unknown diffusivity $D$}
+    \footnotesize Given scattered noisy concentration measurements and the advection--diffusion PDE, train $u_\theta$ and $D$ jointly. $D$ converges to the true value while $u_\theta$ reconstructs the full field.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: traffic state \& parameters}
+  \begin{cebox}{Transportation --- estimate LWR parameters}
+    \footnotesize Detectors give sparse density/flow. Treat free-flow speed $v_f$ and jam density $\rho_{\max}$ as unknowns in $q(\rho)=\rho v_f(1-\rho/\rho_{\max})$.
+    The PINN reconstructs $\rho(x,t)$ between detectors \emph{and} calibrates the fundamental diagram --- a data-plus-physics traffic-state estimator.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Identifiability and noise}
+  \begin{itemize}
+    \item Not every parameter is recoverable from given measurements (identifiability).
+    \item Noise degrades inversion; more/better-placed sensors help.
+    \item Regularization and priors stabilize ill-posed inversions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Uncertainty quantification}
+  \begin{itemize}
+    \item \textbf{Bayesian PINNs:} place priors on weights; obtain predictive distributions.
+    \item Ensembles of PINNs approximate uncertainty cheaply.
+    \item Essential when decisions (e.g.\ flood warnings) depend on confidence.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Variational PINNs / Deep Ritz}
+  \begin{itemize}
+    \item Minimize an energy functional (weak form) instead of the strong residual.
+    \item Lowers the differentiability requirement on $u_\theta$.
+    \item Natural for problems with an energy formulation (elasticity).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Conservation-law forms}
+  \begin{itemize}
+    \item Hyperbolic PDEs (traffic, floods) develop shocks/discontinuities.
+    \item Enforce integral conservation or add viscosity for stability.
+    \item Improves shock capturing versus the naive strong form.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Operator learning: DeepONet}
+  \begin{itemize}
+    \item PINNs solve \emph{one} PDE instance; operator learning maps whole function spaces.
+    \item \textbf{DeepONet:} a ``branch'' net (input function) $\times$ a ``trunk'' net (query point).
+    \item After training: instant solutions for new inputs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Fourier Neural Operator (FNO)}
+  \begin{itemize}
+    \item Learns the solution operator in Fourier space.
+    \item Resolution-invariant and fast for parametric PDEs.
+    \item Great surrogate for repeated simulations (design sweeps).
+  \end{itemize}
+  \keyidea{Operator networks are fast surrogates; PINNs enforce physics on a single problem. They combine well.}
+\end{frame}
+
+\begin{frame}{Lecture 11A summary}
+  \begin{takeaways}
+    \item Inverse problems: make unknown parameters trainable; data $+$ physics.
+    \item Watch identifiability and noise; quantify uncertainty.
+    \item Variational and conservation forms extend the vanilla PINN.
+    \item DeepONet/FNO learn reusable solution operators.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 11B --- Applications \& Practice}
+
+\begin{frame}{Where PINNs are used}
+  \begin{multicols}{2}
+  \begin{itemize}
+    \item Traffic-state estimation
+    \item Flood \& rainfall--runoff
+    \item Groundwater \& contaminant transport
+    \item Heat transfer / thermal design
+    \item Solid mechanics \& elasticity
+    \item Structural health monitoring
+    \item Electromagnetics
+    \item Digital twins \& control
+  \end{itemize}
+  \end{multicols}
+\end{frame}
+
+\begin{frame}{Transportation case: traffic-state estimation}
+  \begin{cebox}{Transportation}
+    \footnotesize Sparse loop detectors $+$ LWR conservation $\Rightarrow$ full corridor density/speed maps, with the fundamental diagram calibrated on the fly. Enables ramp metering and incident response between sensors.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Water-resources case: flood \& groundwater}
+  \begin{cebox}{Water resources}
+    \footnotesize Shallow-water or Richards' equation constrained PINNs assimilate gauge data to reconstruct water levels or soil moisture, and to infer roughness or conductivity parameters for forecasting.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Structures case: monitoring \& material ID}
+  \begin{cebox}{Structures}
+    \footnotesize Given strain/displacement measurements and the elasticity PDE, a PINN infers stiffness or damage fields --- a physics-consistent structural health monitoring tool.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Digital twins}
+  \begin{itemize}
+    \item A living model that fuses sensors with governing physics in real time.
+    \item PINNs provide fast, mesh-free, differentiable surrogates.
+    \item Enable what-if analysis and control.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Strengths and limitations}
+  \twocol{%
+    \begin{block}{Strengths}
+      \begin{itemize}\item mesh-free, complex geometry\item natural for inverse problems\item fuses data $+$ physics\item high-dimensional PDEs\end{itemize}
+    \end{block}}{%
+    \begin{alertblock}{Limitations}
+      \begin{itemize}\item training can be slow / finicky\item stiff, multiscale PDEs are hard\item accuracy vs.\ mature FEM\item limited convergence theory\end{itemize}
+    \end{alertblock}}
+\end{frame}
+
+\begin{frame}{Software}
+  \begin{itemize}
+    \item \textbf{DeepXDE:} high-level PINN library.
+    \item \textbf{NVIDIA Modulus:} scalable physics-ML framework.
+    \item Or build directly in PyTorch/JAX for full control.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{PINN vs.\ FEM vs.\ pure data-driven}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Method} & \textbf{Best when} & \textbf{Caution}\\
+    \midrule
+    FEM/FDM & accuracy, standard geometry & meshing, inversion cost\\
+    PINN & inverse, mesh-free, data+physics & stiff PDEs, tuning\\
+    Data-driven & abundant data, unknown physics & extrapolation, data need\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Best-practice recap}
+  \begin{enumerate}
+    \item Non-dimensionalize; smooth activations / Fourier features.
+    \item Hard constraints where possible; balance loss terms.
+    \item Adaptive sampling; causal training for time.
+    \item Adam warm-up then L-BFGS.
+    \item Validate against analytic or FEM references.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Open research directions}
+  \begin{itemize}
+    \item Convergence and error theory for PINNs.
+    \item Robust training for stiff/multiscale/chaotic systems.
+    \item Scalable operator learning for real-time engineering.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Inverse PINN: making a parameter trainable}
+\begin{lstlisting}
+D = torch.nn.Parameter(torch.tensor(0.1))   # unknown
+opt = torch.optim.Adam(list(net.parameters()) + [D], lr=1e-3)
+# residual uses D:
+f = u_t + v*u_x - D*u_xx
+loss = data_loss + wr*(f**2).mean()
+\end{lstlisting}
+  \footnotesize The unknown coefficient is optimized jointly with the network weights.
+\end{frame}
+
+\begin{frame}{Sensor placement for inversion}
+  \begin{itemize}
+    \item Where you measure determines what you can identify.
+    \item Place sensors where the parameter most influences the field.
+    \item Optimal experimental design improves identifiability.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Detector spacing controls how well the fundamental diagram can be calibrated.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Regularizing ill-posed inversions}
+  \begin{itemize}
+    \item Add priors or smoothness penalties on the unknown field.
+    \item Bound parameters to physical ranges.
+    \item Trade fit against plausibility.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Noise and robustness}
+  \begin{itemize}
+    \item Real measurements are noisy; over-fitting noise corrupts parameters.
+    \item Use the data weight $\lambda_d$ to reflect measurement confidence.
+    \item Report parameter uncertainty, not just a point estimate.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Multi-fidelity and hybrid models}
+  \begin{itemize}
+    \item Combine cheap low-fidelity simulation with sparse high-fidelity data.
+    \item PINNs can blend both sources under one physics constraint.
+    \item Reduces data needs for accurate calibration.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Extrapolation and physics}
+  \begin{itemize}
+    \item Pure data models extrapolate poorly.
+    \item Physics constraints extend validity beyond the measured region.
+    \item A key advantage for forecasting and design.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Coupling PINNs with control}
+  \begin{itemize}
+    \item Differentiable surrogates enable gradient-based control/optimization.
+    \item Example: optimize ramp-metering rates against a traffic PINN.
+    \item Fast evaluation supports real-time decisions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: flood-wave parameter ID}
+  \begin{cebox}{Water resources}
+    \footnotesize From a few stage gauges and the shallow-water equations, infer channel roughness (Manning's $n$). The PINN reconstructs the water surface between gauges and calibrates $n$ for downstream forecasting.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Data assimilation view}
+  \begin{itemize}
+    \item PINNs perform a kind of variational data assimilation.
+    \item Physics acts as a strong prior; data as observations.
+    \item Related to Kalman filtering and 4D-Var used in hydrology/meteorology.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Computational cost}
+  \begin{itemize}
+    \item Training a PINN can rival or exceed a single FEM solve.
+    \item Payoff comes from inversion, mesh-free geometry, or reuse as a surrogate.
+    \item Operator learning amortizes cost across many instances.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Validation and trust for practice}
+  \begin{itemize}
+    \item Always validate against analytic or FEM references.
+    \item Quantify uncertainty for safety-critical decisions.
+    \item Document assumptions for agency review.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Reflection: PINNs in the toolbox}
+  \begin{itemize}
+    \item Not a universal replacement for classical solvers.
+    \item Powerful for inverse, data-fusion, and mesh-free problems.
+    \item A bridge between first-principles modeling and machine learning.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 11 summary}
+  \begin{takeaways}
+    \item Inverse PINNs calibrate unknown parameters from sparse data.
+    \item Variational, Bayesian, and operator-learning variants extend the toolkit.
+    \item Applications span traffic, water, and structures.
+    \item PINNs complement --- not replace --- classical solvers.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Back to core deep learning: attention mechanisms and transformers.
+  \end{block}
+\end{frame}

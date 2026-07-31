@@ -1,0 +1,355 @@
+% ==================== WEEK 13 : Computer Vision I --- Augmentation & Detection ====================
+% Two meetings. Textbook: D2L Ch.14 (Computer Vision).
+\title[Computer Vision I]{Computer Vision I: Augmentation \& Object Detection}
+\subtitle{Week 13 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Apply image augmentation to improve generalization.
+      \item Represent objects with bounding boxes and anchor boxes.
+      \item Compute IoU and non-maximum suppression.
+      \item Explain multiscale detection and single-shot detectors (SSD).
+      \item Outline a detection pipeline for transportation.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 14.1--14.7.
+\end{frame}
+
+\section{Lecture 13A --- Augmentation \& Bounding Boxes}
+
+\begin{frame}{Image augmentation methods}
+  \begin{multicols}{2}
+  \begin{itemize}
+    \item Horizontal / vertical flips
+    \item Random crops \& resizing
+    \item Color jitter (brightness, hue)
+    \item Rotation \& affine warps
+    \item Cutout / random erasing
+    \item Mixup / CutMix
+  \end{itemize}
+  \end{multicols}
+  \keyidea{Augmentation multiplies effective data and encodes invariances the model should have.}
+\end{frame}
+
+\begin{frame}[fragile]{Augmentation in practice}
+\begin{lstlisting}
+from torchvision import transforms
+tfm = transforms.Compose([
+    transforms.RandomResizedCrop(224),
+    transforms.RandomHorizontalFlip(),
+    transforms.ColorJitter(0.2, 0.2, 0.2),
+    transforms.ToTensor(),
+    transforms.Normalize(mean, std)])
+\end{lstlisting}
+  \footnotesize Apply strong augmentation at train time; only resize/normalize at test time.
+\end{frame}
+
+\begin{frame}{Why augmentation works}
+  \begin{itemize}
+    \item Teaches invariance to nuisance factors (pose, lighting, position).
+    \item Reduces variance (Week 3) --- less overfitting.
+    \item Cheapest way to ``get more data''.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Augmentation for transportation imagery}
+  \begin{cebox}{Transportation}
+    \footnotesize Traffic cameras see day/night, rain, glare, and vehicles at any position. Augment with brightness/contrast jitter, synthetic rain/fog, random crops, and horizontal flips (a car is a car mirrored).
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{From classification to detection}
+  \begin{itemize}
+    \item Classification: one label per image.
+    \item \textbf{Detection}: locate \emph{and} classify multiple objects.
+    \item Output: bounding boxes with class labels and confidence scores.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize]
+    \draw[NDSUgray](0,0)rectangle(3,1.8);
+    \draw[NDSUgreen,very thick](0.4,0.4)rectangle(1.4,1.5);\node[NDSUgreenD] at(0.9,1.68){car};
+    \draw[NDSUgold!80!black,very thick](1.7,0.3)rectangle(2.7,1.1);\node[NDSUgold!70!black] at(2.2,1.28){sign};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Bounding-box formats}
+  \begin{itemize}
+    \item Corner: $(x_1,y_1,x_2,y_2)$.
+    \item Center: $(x_c,y_c,w,h)$.
+    \item Convert between them carefully; keep coordinates normalized.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Intersection over Union (IoU)}
+  \twocol{%
+    \[ \text{IoU}=\frac{|A\cap B|}{|A\cup B|}. \]
+    \begin{itemize}
+      \item $1$ = perfect overlap, $0$ = disjoint.
+      \item IoU $\geq 0.5$ typically counts as a match.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\tiny]
+      \draw[NDSUgreen,thick,fill=NDSUgreen!20](0,0)rectangle(1.6,1.2);
+      \draw[NDSUgold!80!black,thick,fill=NDSUgold!25,fill opacity=0.5](0.7,0.4)rectangle(2.2,1.6);
+      \node at (1.1,0.8){$\cap$};
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Worked example: computing IoU}
+  \begin{cebox}{Boxes $A=[0,0,2,2]$, $B=[1,1,3,3]$}
+    \footnotesize Intersection $=[1,1,2,2]$, area $=1$. Union $=4+4-1=7$.
+    \[ \text{IoU}=\tfrac{1}{7}\approx 0.14. \]
+    Low overlap --- these would \emph{not} be considered the same detection.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Anchor boxes}
+  \begin{itemize}
+    \item Predefined boxes of various scales and aspect ratios at each location.
+    \item The network predicts \emph{offsets} to anchors plus class scores.
+    \item Turns detection into dense classification $+$ regression.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Generating anchors}
+  \begin{itemize}
+    \item At each feature-map cell, place anchors of chosen sizes/ratios.
+    \item Cover the range of object shapes you expect.
+    \item Too many anchors $\Rightarrow$ compute cost; too few $\Rightarrow$ missed objects.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Vehicles are wide; pedestrians are tall --- include both aspect ratios.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Assigning anchors to ground truth}
+  \begin{itemize}
+    \item Match each ground-truth box to the anchor(s) with highest IoU.
+    \item Positive anchors learn the class $+$ box offset.
+    \item Negative anchors learn ``background''; ignore ambiguous ones.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Lecture 13A summary}
+  \begin{takeaways}
+    \item Augmentation boosts generalization by encoding invariances.
+    \item Detection outputs boxes $+$ classes $+$ scores.
+    \item IoU measures overlap and drives matching.
+    \item Anchors reduce detection to dense classify-and-regress.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 13B --- Multiscale Detection \& SSD}
+
+\begin{frame}{Predicting box offsets}
+  \begin{itemize}
+    \item Regress $(\Delta x,\Delta y,\Delta w,\Delta h)$ relative to each anchor.
+    \item Normalized/log-space offsets stabilize training.
+    \item Decode offsets $+$ anchor $\to$ final box.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The two detection heads}
+  \begin{itemize}
+    \item \textbf{Classification head:} class scores per anchor.
+    \item \textbf{Regression head:} box offsets per anchor.
+    \item Trained jointly with a combined loss (cross-entropy $+$ smooth-$L_1$).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Non-maximum suppression (NMS)}
+  \begin{itemize}
+    \item Many overlapping boxes fire for one object.
+    \item Keep the highest-scoring box; remove others with high IoU to it.
+    \item Repeat per class until none remain.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{NMS algorithm}
+  \begin{enumerate}
+    \item Sort detections by confidence.
+    \item Take the top box; add to the keep list.
+    \item Remove boxes with IoU $>\tau$ to it.
+    \item Repeat with the next remaining box.
+  \end{enumerate}
+  \footnotesize Soft-NMS decays scores instead of hard removal.
+\end{frame}
+
+\begin{frame}{Multiscale detection}
+  \begin{itemize}
+    \item Objects appear at many sizes.
+    \item Shallow, high-res maps $\to$ small objects.
+    \item Deep, low-res maps $\to$ large objects.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Single-Shot Multibox Detector (SSD)}
+  \centering
+  \begin{tikzpicture}[font=\tiny,node distance=3mm]
+    \node[box](b){backbone};
+    \node[box,right=of b](f1){feat 1\\(fine)};
+    \node[box,right=of f1](f2){feat 2};
+    \node[box,right=of f2](f3){feat 3\\(coarse)};
+    \node[gbox,below=5mm of f2](d){detections};
+    \draw[conn](b)--(f1);\draw[conn](f1)--(f2);\draw[conn](f2)--(f3);
+    \draw[conn](f1)--(d);\draw[conn](f2)--(d);\draw[conn](f3)--(d);
+  \end{tikzpicture}
+  \begin{itemize}
+    \item One forward pass predicts boxes at all scales --- real-time capable.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SSD training loss}
+  \[ \loss = \loss_{\text{cls}} + \alpha\,\loss_{\text{loc}}. \]
+  \begin{itemize}
+    \item Classification: softmax cross-entropy over classes $+$ background.
+    \item Localization: smooth-$L_1$ on positive anchors only.
+    \item Hard-negative mining balances the many background anchors.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{One-stage vs.\ two-stage detectors}
+  \twocol{%
+    \begin{block}{One-stage (SSD, YOLO)}
+      Fast; predict boxes directly. Great for real-time.
+    \end{block}}{%
+    \begin{block}{Two-stage (R-CNN)}
+      Propose then refine. Often more accurate; Week 14.
+    \end{block}}
+\end{frame}
+
+\begin{frame}{The YOLO family}
+  \begin{itemize}
+    \item ``You Only Look Once'': a fast single-stage detector.
+    \item Grid-based prediction; many real-time versions.
+    \item Popular for traffic and roadside deployment.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Detection metric: mean Average Precision}
+  \begin{itemize}
+    \item Precision--recall curve per class $\to$ Average Precision (AP).
+    \item Mean over classes $=$ mAP; often averaged over IoU thresholds.
+    \item The standard detection benchmark metric.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: incident/vehicle detection}
+  \begin{cebox}{Transportation}
+    \footnotesize Detect \{car, truck, bus, stopped-vehicle\} on highway cameras.
+    \begin{itemize}
+      \item Backbone (ResNet/MobileNet) $+$ SSD/YOLO head.
+      \item Anchors sized for near/far vehicles; NMS to dedupe.
+      \item Flag a ``stopped-vehicle'' class over several frames as an incident.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Labeling data for detection}
+  \begin{itemize}
+    \item Bounding-box annotation is labor-intensive.
+    \item Use pretrained detectors to pre-label, then correct.
+    \item Ensure consistent class definitions across annotators.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Deployment considerations}
+  \begin{itemize}
+    \item Latency budget: real-time on-camera vs.\ batch in a control center.
+    \item Track objects across frames (add a tracker) for counting/incidents.
+    \item Monitor for distribution shift (Week 4).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Feature Pyramid Networks (FPN)}
+  \begin{itemize}
+    \item Combine high-resolution shallow features with semantic deep features.
+    \item Top-down pathway $+$ lateral connections build a multi-scale pyramid.
+    \item Boosts detection of small objects; standard in modern detectors.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Focal loss and RetinaNet}
+  \begin{itemize}
+    \item Extreme foreground/background imbalance hurts one-stage training.
+    \item \textbf{Focal loss} down-weights easy negatives: $(1-p_t)^\gamma$ factor.
+    \item RetinaNet: one-stage accuracy rivaling two-stage detectors.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The challenge of small objects}
+  \begin{itemize}
+    \item Distant vehicles/pedestrians occupy few pixels.
+    \item Use higher-resolution inputs, FPN, and appropriate anchors.
+    \item Evaluate small-object AP separately.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{From detection to tracking}
+  \begin{itemize}
+    \item Detect per frame, then \emph{link} detections across frames.
+    \item Trackers (SORT, DeepSORT) assign consistent IDs.
+    \item Enables counting, trajectories, and speed estimation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: vehicle counting}
+  \begin{cebox}{Transportation}
+    \footnotesize Detect vehicles each frame, track IDs across frames, and count crossings of a virtual line. Yields per-lane volumes and turning-movement counts without loop detectors.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Speed estimation from video}
+  \begin{itemize}
+    \item Calibrate image-to-ground homography.
+    \item Track a vehicle; convert pixel motion to distance over time.
+    \item Provides speeds and can flag speeding or congestion.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transfer learning for detection}
+  \begin{itemize}
+    \item Start from a COCO-pretrained detector.
+    \item Replace/retrain the head for your classes.
+    \item Fine-tune with domain augmentation on your camera data.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Building a detection dataset}
+  \begin{itemize}
+    \item Collect diverse conditions (day/night, weather, sites).
+    \item Annotate boxes consistently; audit label quality.
+    \item Hold out whole cameras/sites for a fair test.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Edge vs.\ server deployment}
+  \begin{itemize}
+    \item On-camera: small models (YOLO-nano, MobileNet-SSD), quantized.
+    \item Server: larger, more accurate detectors on batched streams.
+    \item Choose by latency, bandwidth, and accuracy needs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Evaluating on your own data}
+  \begin{itemize}
+    \item Report mAP overall and per class.
+    \item Inspect failure cases (occlusion, glare, small objects).
+    \item Monitor performance over time for drift.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 13 summary}
+  \begin{takeaways}
+    \item Augmentation encodes invariances and reduces overfitting.
+    \item Anchors, IoU, and NMS are the core detection machinery.
+    \item Multiscale features and SSD/YOLO enable real-time detection.
+    \item mAP is the standard metric.
+    \item Detection powers vehicle counting and incident detection.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Computer vision II: region-based CNNs and semantic segmentation.
+  \end{block}
+\end{frame}

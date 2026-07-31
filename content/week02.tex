@@ -1,0 +1,428 @@
+% ==================== WEEK 2 : Fundamental Concepts I --- Loss & Optimization ====================
+% Two meetings. Textbook: D2L Ch.3 (Linear Regression) + Ch.12 (Optimization Algorithms).
+\title[Fundamentals I]{Fundamental Concepts I: Loss \& Optimization}
+\subtitle{Week 2 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Write a linear model and derive its squared-error loss from Gaussian noise.
+      \item Derive and apply the gradient-descent update; reason about the learning rate.
+      \item Explain stochastic, minibatch, and momentum-based optimization.
+      \item Implement a complete training loop.
+      \item Diagnose training curves and pick sensible optimizer defaults.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 3.1 and Ch.\ 12.
+\end{frame}
+
+\section{Lecture 2A --- Linear Models \& Least Squares}
+
+\begin{frame}{The linear model}
+  For features $\x\in\R^d$, weights $\w\in\R^d$, bias $b\in\R$:
+  \[ \hat y = \w^\top\x + b = \sum_{j=1}^d w_j x_j + b. \]
+  Batched over $n$ examples $\mat{X}\in\R^{n\times d}$:
+  \[ \hat{\y}=\mat{X}\w + b\mathbf{1}. \]
+  \begin{itemize}
+    \item Simplest useful hypothesis class and the building block of every network.
+    \item A single artificial neuron $=$ linear model (plus, later, a nonlinearity).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Squared-error loss}
+  Per-example and average loss:
+  \[ \ell_i(\w,b)=\tfrac12\big(\hat y_i - y_i\big)^2,\qquad
+     \loss(\w,b)=\frac1n\sum_{i=1}^n \ell_i. \]
+  \twocol{%
+    \begin{itemize}
+      \item Penalizes large errors quadratically.
+      \item Convex in $(\w,b)$: a unique global minimum.
+      \item The $\tfrac12$ cancels the $2$ from differentiation.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\textwidth,height=3cm,ticks=none,axis lines=left,
+        xlabel={\scriptsize $\hat y-y$},ylabel={\scriptsize loss}]
+        \addplot[NDSUgreen,very thick,domain=-2:2,samples=40]{0.5*x^2};
+      \end{axis}
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Where squared loss comes from (maximum likelihood)}
+  Assume observations differ from the linear prediction by Gaussian noise:
+  \[ y = \w^\top\x + b + \epsilon,\qquad \epsilon\sim\mathcal{N}(0,\sigma^2). \]
+  Maximizing the likelihood of the data is equivalent to \emph{minimizing} squared error:
+  \[ -\log P(\y\mid\mat{X}) = \frac{1}{2\sigma^2}\sum_i (\hat y_i-y_i)^2 + \text{const}. \]
+  \keyidea{Squared loss is not arbitrary --- it is the maximum-likelihood loss under Gaussian noise.}
+\end{frame}
+
+\begin{frame}{Worked example: MSE on a travel-time model}
+  \begin{cebox}{Transportation}
+    Predicted vs.\ observed travel times (min) on five trips:
+    \[ \hat y=\{12,18,25,9,30\},\quad y=\{14,17,28,10,26\}. \]
+    Residuals $r=\hat y-y=\{-2,1,-3,-1,4\}$.
+    \[ \text{MSE}=\frac1{5}\sum r_i^2=\frac{4+1+9+1+16}{5}=\frac{31}{5}=6.2\ \text{min}^2. \]
+    RMSE $=\sqrt{6.2}\approx 2.49$ min --- an interpretable error in the original units.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Analytic solution --- and why we usually avoid it}
+  Least squares has a closed form (the normal equations):
+  \[ \w^\star=(\mat{X}^\top\mat{X})^{-1}\mat{X}^\top\y. \]
+  \begin{itemize}
+    \item Requires inverting a $d\times d$ matrix --- $O(d^3)$, infeasible for large $d$.
+    \item Breaks down when $\mat{X}^\top\mat{X}$ is singular (collinear features).
+    \item Does \emph{not} generalize to nonlinear models or non-convex losses.
+  \end{itemize}
+  \keyidea{Gradient descent is the universal alternative that scales to millions of parameters.}
+\end{frame}
+
+\begin{frame}{Optimization as minimization}
+  We seek parameters minimizing the loss:
+  \[ \vec\theta^\star=\argmin_{\vec\theta}\ \loss(\vec\theta),\qquad \vec\theta=(\w,b). \]
+  \begin{itemize}
+    \item Empirical risk: average loss over the training set.
+    \item We can rarely solve $\grad\loss=0$ in closed form.
+    \item Iterative descent: start somewhere, repeatedly step downhill.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Gradient descent update}
+  \[ \vec\theta \leftarrow \vec\theta - \eta\,\grad_{\vec\theta}\loss(\vec\theta),\qquad \eta>0\ (\text{learning rate}). \]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.62\textwidth,height=3.2cm,ticks=none,axis lines=left,
+      xlabel={\scriptsize $\theta$},ylabel={\scriptsize $\loss$}]
+      \addplot[NDSUgreen,very thick,domain=-3:3,samples=60]{0.4*x^2+0.5};
+      \addplot[only marks,mark=*,NDSUgold!80!black]coordinates{(2.4,2.8)(1.5,1.4)(0.9,0.82)(0.5,0.6)};
+      \draw[-{Stealth},NDSUgreenD,thick](2.4,2.8)--(1.5,1.4);
+      \draw[-{Stealth},NDSUgreenD,thick](1.5,1.4)--(0.9,0.82);
+    \end{axis}
+  \end{tikzpicture}\\[-0.2em]
+  {\scriptsize Each step moves opposite the gradient; step size set by $\eta$.}
+\end{frame}
+
+\begin{frame}{Gradients of the linear / squared-loss model}
+  With $\loss=\frac1n\sum_i \tfrac12(\w^\top\x_i+b-y_i)^2$:
+  \begin{align*}
+    \grad_{\w}\loss &= \frac1n\sum_i (\w^\top\x_i+b-y_i)\,\x_i = \frac1n \mat{X}^\top(\hat{\y}-\y),\\
+    \frac{\partial\loss}{\partial b} &= \frac1n\sum_i(\w^\top\x_i+b-y_i).
+  \end{align*}
+  Update:
+  \[ \w\leftarrow\w-\frac{\eta}{n}\mat{X}^\top(\hat{\y}-\y),\qquad b\leftarrow b-\frac{\eta}{n}\textstyle\sum_i(\hat y_i-y_i). \]
+\end{frame}
+
+\begin{frame}{Worked example: one gradient-descent step}
+  \begin{cebox}{Transportation --- AADT with one feature}
+    Model $\hat y=w\,x$, feature $x=2$ (scaled lanes), target $y=5$, start $w=1$, $\eta=0.1$.
+    \begin{align*}
+      \hat y &= 1\cdot 2 = 2,\quad r=\hat y-y=-3\\
+      \tfrac{\partial \ell}{\partial w} &= r\,x = -3\cdot 2 = -6\\
+      w &\leftarrow 1 - 0.1(-6) = 1.6.
+    \end{align*}
+    New $\hat y=3.2$ --- closer to $5$. Repeat until convergence.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Choosing the learning rate}
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}\begin{block}{Too small}Slow; may not converge in budget.\end{block}\end{column}
+    \begin{column}{0.32\textwidth}\begin{block}{Good}Steady, fast decrease.\end{block}\end{column}
+    \begin{column}{0.32\textwidth}\begin{alertblock}{Too large}Overshoots, oscillates, diverges.\end{alertblock}\end{column}
+  \end{columns}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.66\textwidth,height=2.8cm,ticks=none,axis lines=left,
+      xlabel={\scriptsize iterations},ylabel={\scriptsize loss},legend style={font=\tiny,draw=none}]
+      \addplot[NDSUgray,thick,domain=0:10,samples=40]{2.5*exp(-0.15*x)+0.3};
+      \addplot[NDSUgreen,very thick,domain=0:10,samples=40]{2.5*exp(-0.6*x)+0.3};
+      \addplot[NDSUgold!80!black,thick,domain=0:10,samples=80]{0.3+1.2*(1+0.3*sin(deg(3*x)))*exp(-0.05*x)};
+      \legend{small,good,large}
+    \end{axis}
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Conditioning: why some directions are slow}
+  \begin{itemize}
+    \item If features have very different scales, the loss bowl is elongated.
+    \item Gradient descent zig-zags across the steep direction --- slow progress.
+    \item \textbf{Fix:} standardize features (Week 1) so the bowl is round.
+  \end{itemize}
+  \keyidea{Feature scaling is an optimization tool, not just data hygiene.}
+\end{frame}
+
+\begin{frame}{The design matrix and feature engineering}
+  \begin{itemize}
+    \item Stack examples as rows of $\mat{X}\in\R^{n\times d}$; append a column of ones to fold $b$ into $\w$.
+    \item Features can be raw sensors or engineered (ratios, lags, interactions).
+    \item Good features make a linear model surprisingly strong.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize For travel-time prediction, engineered features (time-of-day, day-of-week, upstream occupancy, weather) often matter more than model choice.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Geometry of least squares}
+  \twocol{%
+    \begin{itemize}
+      \item $\hat{\y}=\mat{X}\w$ lives in the column space of $\mat{X}$.
+      \item Least squares \emph{projects} $\y$ onto that subspace.
+      \item The residual $\y-\hat{\y}$ is orthogonal to every feature.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\tiny,scale=0.9]
+      \draw[NDSUgray,fill=NDSUlight](0,0)--(3,0.4)--(3.6,1.6)--(0.6,1.2)--cycle;
+      \node[NDSUgray] at (3.0,0.15){col space};
+      \draw[-{Stealth},NDSUgreenD,thick](0.8,0.6)--(2.6,2.4);\node[right] at(2.6,2.4){$\y$};
+      \draw[-{Stealth},NDSUgreen,thick](0.8,0.6)--(2.3,1.2);\node[below] at(2.3,1.15){$\hat{\y}$};
+      \draw[NDSUgold!80!black,thick](2.3,1.2)--(2.6,2.4);
+    \end{tikzpicture}}
+  \keyidea{Orthogonality of the residual is exactly the normal equations $\mat{X}^\top(\y-\mat{X}\w)=0$.}
+\end{frame}
+
+\begin{frame}[fragile]{A minibatch data iterator}
+\begin{lstlisting}
+def data_iter(bs, X, y):
+    n = len(X); idx = torch.randperm(n)   # shuffle each epoch
+    for i in range(0, n, bs):
+        j = idx[i:i+bs]
+        yield X[j], y[j]
+\end{lstlisting}
+  \begin{itemize}
+    \item Shuffling breaks correlations between consecutive samples.
+    \item In practice use \texttt{torch.utils.data.DataLoader}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why not second-order methods?}
+  \begin{itemize}
+    \item Newton's method uses the Hessian: $\vec\theta\leftarrow\vec\theta-\mat{H}^{-1}\grad\loss$ --- fast convergence.
+    \item But $\mat{H}$ is $d\times d$: forming and inverting it is infeasible for millions of parameters.
+    \item First-order methods (SGD, Adam) win by being cheap and scalable.
+  \end{itemize}
+  \keyidea{We trade exact curvature for many cheap gradient steps.}
+\end{frame}
+
+\begin{frame}{Nesterov accelerated gradient}
+  A ``look-ahead'' variant of momentum:
+  \[ \vec\theta_{\text{look}}=\vec\theta-\eta\beta\vec v,\quad \vec v\leftarrow\beta\vec v+\grad\loss(\vec\theta_{\text{look}}),\quad \vec\theta\leftarrow\vec\theta-\eta\vec v. \]
+  \begin{itemize}
+    \item Computes the gradient \emph{after} the momentum step.
+    \item Often converges faster and more stably than plain momentum.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Gradient clipping}
+  \begin{itemize}
+    \item Occasionally gradients explode (large batches, deep/recurrent nets).
+    \item Clip by global norm: if $\|\grad\|>c$, rescale $\grad\leftarrow c\,\grad/\|\grad\|$.
+    \item Cheap insurance against a single bad step destroying training.
+  \end{itemize}
+\begin{cebox}{Where you will need it}
+    \footnotesize Recurrent traffic-forecasting models (Week 8) frequently require clipping.
+\end{cebox}
+\end{frame}
+
+\begin{frame}{Batch size vs.\ generalization}
+  \begin{itemize}
+    \item Small batches: noisier gradients, often \emph{better} generalization.
+    \item Large batches: faster throughput but can converge to sharp minima.
+    \item Scale the learning rate with batch size (linear scaling rule).
+  \end{itemize}
+  \keyidea{Batch size is both a compute and a regularization knob.}
+\end{frame}
+
+\begin{frame}{Lecture 2A summary}
+  \begin{takeaways}
+    \item Linear model $+$ squared loss is convex with a unique minimum.
+    \item Squared loss is the maximum-likelihood loss under Gaussian noise.
+    \item The normal equations exist (and are a projection) but don't scale.
+    \item GD steps opposite the gradient; $\eta$, feature scaling, and batching are critical.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 2B --- Stochastic \& Adaptive Optimization}
+
+\begin{frame}{From full-batch to stochastic gradient descent}
+  \begin{itemize}
+    \item Full-batch gradient uses \emph{all} $n$ examples per step --- exact but expensive.
+    \item \textbf{SGD}: estimate the gradient from a single random example.
+    \item \textbf{Minibatch SGD}: average over a batch $\mathcal{B}$ of size $B$ (32--256):
+  \end{itemize}
+  \[ \grad_{\vec\theta}\loss \approx \frac1B\sum_{i\in\mathcal{B}}\grad_{\vec\theta}\ell_i(\vec\theta). \]
+  \keyidea{Minibatches trade a little gradient noise for a large speed-up and full GPU utilization.}
+\end{frame}
+
+\begin{frame}{Why minibatches work}
+  \begin{itemize}
+    \item The minibatch gradient is an \emph{unbiased} estimate of the true gradient.
+    \item Variance shrinks like $1/B$: larger batches are smoother but costlier.
+    \item Gradient noise can help \emph{escape} sharp, poor minima.
+    \item An \textbf{epoch} $=$ one full pass through the data ($n/B$ steps).
+  \end{itemize}
+  \begin{cebox}{Detector data}
+    \footnotesize 1M loop-detector records: full-batch is wasteful. A batch of 128 gives a good gradient estimate thousands of times per epoch.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Learning-rate schedules}
+  \begin{itemize}
+    \item Constant $\eta$ rarely optimal; decay it over training.
+    \item \textbf{Step decay:} cut $\eta$ by a factor every few epochs.
+    \item \textbf{Cosine / exponential decay:} smooth reduction.
+    \item \textbf{Warmup:} start small, ramp up, then decay (common for deep nets).
+  \end{itemize}
+  \keyidea{Large steps early explore; small steps late refine.}
+\end{frame}
+
+\begin{frame}[fragile]{The training loop}
+\begin{lstlisting}
+for epoch in range(num_epochs):
+    for X, y in data_iter(batch_size, features, labels):
+        y_hat = net(X)                 # forward
+        l = loss(y_hat, y)             # objective
+        l.mean().backward()            # autodiff -> gradients
+        sgd(params, lr, batch_size)    # theta <- theta - lr*grad
+        zero_grad(params)              # reset for next step
+\end{lstlisting}
+  Forward $\to$ loss $\to$ backward $\to$ update $\to$ zero grads. This skeleton scales from linear models to transformers.
+\end{frame}
+
+\begin{frame}[fragile]{Same loop with PyTorch built-ins}
+\begin{lstlisting}
+net  = nn.Linear(4, 1)                     # 4 features -> AADT
+loss = nn.MSELoss()
+opt  = torch.optim.SGD(net.parameters(), lr=0.03)
+for X, y in train_iter:
+    opt.zero_grad()
+    l = loss(net(X), y)
+    l.backward()
+    opt.step()
+\end{lstlisting}
+  \footnotesize \texttt{opt.step()} performs the parameter update; \texttt{zero\_grad} clears stale gradients.
+\end{frame}
+
+\begin{frame}{Momentum: accelerating descent}
+  Plain SGD zig-zags in ravines. Momentum accumulates a velocity:
+  \begin{align*}
+    \vec v &\leftarrow \beta\,\vec v + \grad_{\vec\theta}\loss,\\
+    \vec\theta &\leftarrow \vec\theta - \eta\,\vec v.
+  \end{align*}
+  \begin{itemize}
+    \item $\beta\in[0.9,0.99]$ smooths the update direction.
+    \item Damps oscillation across steep directions, speeds shallow ones.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Adaptive methods: AdaGrad, RMSProp, Adam}
+  \begin{itemize}
+    \item \textbf{AdaGrad:} per-parameter learning rate from accumulated squared gradients (decays over time).
+    \item \textbf{RMSProp:} exponential moving average of squared gradients (fixes AdaGrad's decay).
+    \item \textbf{Adam:} RMSProp $+$ momentum, with bias correction.
+  \end{itemize}
+  \[ \vec\theta \leftarrow \vec\theta - \eta\,\frac{\hat{\vec m}}{\sqrt{\hat{\vec v}}+\epsilon}\quad(\text{Adam}) \]
+\end{frame}
+
+\begin{frame}{Practical optimizer defaults}
+  \begin{itemize}
+    \item Start with \textbf{Adam}, $\eta=10^{-3}$, batch size $32$--$128$.
+    \item Switch to SGD$+$momentum for the last, high-accuracy stretch if needed.
+    \item Tune the learning rate \emph{first} --- it matters most.
+    \item Add weight decay for regularization (Week 3).
+  \end{itemize}
+  \keyidea{Adam is the reliable default; the learning rate is the single most important knob.}
+\end{frame}
+
+\begin{frame}{Reading training curves}
+  \twocol{%
+    \begin{itemize}
+      \item Loss flat/high $\Rightarrow$ $\eta$ too small or bug.
+      \item Loss spiking $\Rightarrow$ $\eta$ too large; lower it or clip gradients.
+      \item Train falls, val rises $\Rightarrow$ overfitting (Week 3).
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\textwidth,height=3cm,ticks=none,axis lines=left,
+        xlabel={\scriptsize epoch},ylabel={\scriptsize loss},legend style={font=\tiny,draw=none}]
+        \addplot[NDSUgreen,very thick,domain=0:10,samples=40]{2.2*exp(-0.5*x)+0.2};
+        \addplot[NDSUgold!80!black,thick,domain=0:10,samples=40]{2.2*exp(-0.5*x)+0.2+0.04*(x-3)^2};
+        \legend{train,val}
+      \end{axis}
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Local minima and saddle points}
+  \begin{itemize}
+    \item Deep losses are non-convex: many local minima and saddle points.
+    \item In high dimensions, saddles are more common than bad minima.
+    \item Momentum and noise help traverse flat/saddle regions.
+  \end{itemize}
+  \keyidea{We rarely find the global minimum --- and rarely need to; good local minima generalize well.}
+\end{frame}
+
+\begin{frame}{Optimizer comparison at a glance}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Optimizer} & \textbf{Idea} & \textbf{When to use}\\
+    \midrule
+    SGD & plain gradient step & simple, well-tuned baselines\\
+    SGD+momentum & velocity smoothing & vision, final accuracy\\
+    RMSProp & adaptive per-param LR & RNNs, non-stationary\\
+    Adam & momentum $+$ adaptive LR & default for most tasks\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.5em}
+  \keyidea{Start with Adam; move to SGD+momentum when squeezing out the last accuracy.}
+\end{frame}
+
+\begin{frame}{Worked example: SGD on a two-feature model}
+  \begin{cebox}{Transportation --- speed from flow and occupancy}
+    Model $\hat y=w_1 x_1 + w_2 x_2$. Batch of 2 samples gives residuals $r=\{-1, 2\}$ with features
+    $\x^{(1)}=[1,0]$, $\x^{(2)}=[0,1]$.
+    \[ \grad_{w_1}=\tfrac12(-1\cdot1+2\cdot0)=-0.5,\quad \grad_{w_2}=\tfrac12(-1\cdot0+2\cdot1)=1. \]
+    With $\eta=0.1$: $w_1\mathrel{+}=0.05$, $w_2\mathrel{-}=0.1$. Each feature updates by its own error contribution.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Numerical precision}
+  \begin{itemize}
+    \item Training uses 32-bit floats; mixed precision (16-bit) speeds modern GPUs.
+    \item Watch for overflow/underflow in exponentials and divisions.
+    \item Use stable library ops (log-sum-exp, fused loss) rather than hand-rolled math.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{When to stop training}
+  \begin{itemize}
+    \item Fixed epoch budget, or
+    \item Early stopping on validation loss (Week 3), or
+    \item Loss/gradient below a tolerance.
+  \end{itemize}
+  \keyidea{Track a validation metric every epoch --- it tells you when to stop and whether you are overfitting.}
+\end{frame}
+
+\begin{frame}{A practical training checklist}
+  \begin{enumerate}
+    \item Standardize features; shuffle data.
+    \item Start with Adam, $\eta=10^{-3}$, batch 64.
+    \item Overfit a tiny subset first (sanity check the code).
+    \item Add regularization once it learns (Week 3).
+    \item Monitor train \emph{and} validation curves.
+    \item Tune the learning rate before anything else.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Week 2 summary}
+  \begin{takeaways}
+    \item Minibatch SGD is the workhorse: unbiased, fast, GPU-friendly.
+    \item The forward/backward/update/zero-grad loop is universal.
+    \item Momentum and adaptive methods (Adam) speed and stabilize training.
+    \item Learning-rate schedules and feature scaling strongly affect convergence.
+    \item Deep losses are non-convex but reliably optimizable in practice.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Fundamental Concepts II --- generalization, regularization, and maximum likelihood.
+  \end{block}
+\end{frame}

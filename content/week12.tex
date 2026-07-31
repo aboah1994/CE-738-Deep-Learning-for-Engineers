@@ -1,0 +1,354 @@
+% ==================== WEEK 12 : Attention & Transformers ====================
+% Two meetings. Textbook: D2L Ch.11 (Attention Mechanisms and Transformers).
+\title[Attention \& Transformers]{Sequence Modeling II: Attention \& Transformers}
+\subtitle{Week 12 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Explain attention as content-based weighted averaging.
+      \item Compute scaled dot-product and multi-head attention.
+      \item Describe self-attention and positional encoding.
+      \item Assemble the transformer encoder--decoder.
+      \item Contrast transformers with RNNs.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 11.
+\end{frame}
+
+\section{Lecture 12A --- The Attention Mechanism}
+
+\begin{frame}{Recap: the seq2seq bottleneck}
+  \begin{itemize}
+    \item A single context vector must summarize the whole source.
+    \item Long sequences overwhelm it; quality drops.
+    \item Attention lets the decoder look back at \emph{all} encoder states.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The attention idea}
+  \begin{itemize}
+    \item Compute a \emph{query-dependent} weighted sum of values.
+    \item Queries $\vec q$, keys $\vec k_i$, values $\vec v_i$.
+    \item Weight $\alpha_i$ measures how relevant key $i$ is to the query.
+  \end{itemize}
+  \[ \text{Attn}(\vec q, \{\vec k_i,\vec v_i\}) = \sum_i \alpha_i \vec v_i,\quad \alpha_i=\softmax_i\big(\text{score}(\vec q,\vec k_i)\big). \]
+  \keyidea{Attention lets each output element look at all inputs and pick what matters.}
+\end{frame}
+
+\begin{frame}{Attention pooling (Nadaraya--Watson)}
+  \begin{itemize}
+    \item Classical regression: predict a weighted average of nearby targets.
+    \item Weights come from a kernel comparing the query to training inputs.
+    \item Attention is a \emph{learned}, differentiable version of this idea.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scoring functions}
+  \begin{itemize}
+    \item \textbf{Additive:} $\text{score}(\vec q,\vec k)=\vec w^\top\tanh(\W_q\vec q+\W_k\vec k)$ (dims can differ).
+    \item \textbf{Scaled dot-product:} $\text{score}(\vec q,\vec k)=\dfrac{\vec q^\top\vec k}{\sqrt{d_k}}$ (fast, needs equal dims).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scaled dot-product attention}
+  For matrices $\mat{Q},\mat{K},\mat{V}$:
+  \[ \text{Attention}(\mat{Q},\mat{K},\mat{V}) = \softmax\!\left(\frac{\mat{Q}\mat{K}^\top}{\sqrt{d_k}}\right)\mat{V}. \]
+  \begin{itemize}
+    \item Dot products measure query--key similarity.
+    \item Softmax over keys yields the weights; multiply by values.
+    \item Fully parallel over positions --- unlike sequential RNNs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why scale by $\sqrt{d_k}$?}
+  \begin{itemize}
+    \item Dot products grow with dimension $d_k$; large values saturate softmax.
+    \item Saturated softmax $\Rightarrow$ tiny gradients.
+    \item Dividing by $\sqrt{d_k}$ keeps scores well-conditioned.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Reading attention weights}
+  \begin{itemize}
+    \item Each query produces a distribution over keys.
+    \item Visualizing $\alpha$ shows what the model ``looks at''.
+    \item A useful interpretability tool.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\tiny]
+    \foreach \i in {0,1,2,3}{
+      \fill[NDSUgreen!\the\numexpr20+22*\i\relax](\i*0.6,0) rectangle ++(0.55,0.5);}
+    \node at (1.2,-0.3){attention over 4 source positions};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Self-attention}
+  \begin{itemize}
+    \item Queries, keys, and values all come from the \emph{same} sequence.
+    \item Each token is re-expressed as a mix of all tokens --- global context in one layer.
+    \item Constant path length between any two positions.
+  \end{itemize}
+  \keyidea{Self-attention replaces recurrence with direct all-to-all interactions.}
+\end{frame}
+
+\begin{frame}{Cost of self-attention}
+  \begin{itemize}
+    \item Complexity $O(n^2 d)$ in sequence length $n$.
+    \item Fine for moderate $n$; expensive for very long sequences.
+    \item Efficient variants (sparse, linear attention) address long inputs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: attention over detector history}
+  \begin{cebox}{Transportation}
+    \footnotesize To predict the next speed, a self-attention layer over the past 2 hours can put high weight on the same time-of-day yesterday or on the moment an upstream incident began --- distant but relevant steps an RNN might forget.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Lecture 12A summary}
+  \begin{takeaways}
+    \item Attention is content-based weighted averaging over values.
+    \item Scaled dot-product attention is fast and parallel.
+    \item Self-attention gives every position global context.
+    \item Cost is quadratic in sequence length.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 12B --- The Transformer}
+
+\begin{frame}{Multi-head attention}
+  \twocol{%
+    \[ \text{head}_h = \text{Attn}(\mat{Q}\W_h^Q,\mat{K}\W_h^K,\mat{V}\W_h^V) \]
+    \[ \text{MHA} = [\text{head}_1,\dots,\text{head}_H]\,\W^O \]
+    \begin{itemize}
+      \item Parallel heads in different subspaces.
+      \item Each head captures a different relationship.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\tiny,node distance=2mm]
+      \node[box](q){Q};\node[box,right=of q](k){K};\node[box,right=of k](v){V};
+      \node[box,below=5mm of k](h){$H$ heads};
+      \node[gbox,below=4mm of h](o){concat $+\ \W^O$};
+      \draw[conn](q)--(h);\draw[conn](k)--(h);\draw[conn](v)--(h);\draw[conn](h)--(o);
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Positional encoding}
+  \begin{itemize}
+    \item Attention is permutation-invariant --- it has no notion of order.
+    \item Inject position with sinusoidal (or learned) encodings added to embeddings:
+  \end{itemize}
+  \[ PE_{(pos,2i)}=\sin\!\Big(\tfrac{pos}{10000^{2i/d}}\Big),\quad PE_{(pos,2i+1)}=\cos\!\Big(\tfrac{pos}{10000^{2i/d}}\Big). \]
+  \keyidea{Without positional encoding, ``dog bites man'' and ``man bites dog'' look identical.}
+\end{frame}
+
+\begin{frame}{The transformer block}
+  \twocol{%
+    Each block:
+    \begin{enumerate}
+      \item Multi-head self-attention
+      \item Add \& LayerNorm (residual)
+      \item Position-wise feed-forward MLP
+      \item Add \& LayerNorm (residual)
+    \end{enumerate}
+    Stack $N$ blocks.}{%
+    \centering
+    \begin{tikzpicture}[font=\tiny,node distance=3mm]
+      \node[box](a){MH self-attn};
+      \node[gbox,above=of a](an){Add \& Norm};
+      \node[box,above=of an](ff){Feed-forward};
+      \node[gbox,above=of ff](fn){Add \& Norm};
+      \draw[conn](a)--(an);\draw[conn](an)--(ff);\draw[conn](ff)--(fn);
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Residuals and layer normalization}
+  \begin{itemize}
+    \item Residual connections keep gradients healthy across many blocks.
+    \item Layer norm (per-example) stabilizes training with any batch size.
+    \item Together they make deep transformer stacks trainable.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The position-wise feed-forward network}
+  \begin{itemize}
+    \item A small MLP applied \emph{independently} at each position.
+    \item Usually expands then contracts the dimension (e.g.\ $d\to4d\to d$).
+    \item Adds nonlinear processing between attention layers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Encoder--decoder with cross-attention}
+  \begin{itemize}
+    \item \textbf{Encoder:} self-attention over the source sequence.
+    \item \textbf{Decoder:} \emph{masked} self-attention (no peeking ahead) $+$ cross-attention to encoder outputs.
+    \item ``Attention is all you need'' --- no recurrence, no convolution.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Masking in the decoder}
+  \begin{itemize}
+    \item A causal mask blocks attention to future positions.
+    \item Ensures the model predicts token $t$ using only tokens $<t$.
+    \item Enables parallel training of an autoregressive model.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transformers vs.\ RNNs}
+  \centering
+  \begin{tabular}{lll}
+    \toprule
+     & \textbf{RNN} & \textbf{Transformer}\\
+    \midrule
+    Path length & $O(n)$ & $O(1)$\\
+    Parallelism & sequential & fully parallel\\
+    Long-range & hard & natural\\
+    Cost / layer & $O(n)$ & $O(n^2)$\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{Parallelism $+$ short path length is why transformers scaled to billions of parameters.}
+\end{frame}
+
+\begin{frame}{Training transformers}
+  \begin{itemize}
+    \item Warmup then decay learning-rate schedule.
+    \item Large batches; label smoothing; dropout.
+    \item Pretraining on huge corpora, then fine-tuning (Week 15).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Vision Transformer (ViT)}
+  \begin{itemize}
+    \item Split an image into patches; treat patches as tokens.
+    \item Add positional encodings; apply a transformer encoder.
+    \item Competes with CNNs given enough data.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transformers in transportation}
+  \begin{itemize}
+    \item Spatio-temporal traffic forecasting (attention over sensors and time).
+    \item Trajectory prediction for autonomous driving.
+    \item Text mining of crash narratives and maintenance logs.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Graph/attention models forecast network-wide speeds by attending across correlated detectors.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Queries, keys, values as projections}
+  \begin{itemize}
+    \item From input $\mat{X}$: $\mat{Q}=\mat{X}\W^Q$, $\mat{K}=\mat{X}\W^K$, $\mat{V}=\mat{X}\W^V$.
+    \item Learned projections decide what to compare and what to retrieve.
+    \item Different heads learn different projections.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why not just use RNNs?}
+  \begin{itemize}
+    \item RNNs process tokens sequentially --- slow to train on long sequences.
+    \item Information must flow through many steps (vanishing signal).
+    \item Attention connects any two tokens directly, in parallel.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Complexity trade-offs}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Layer} & \textbf{Complexity} & \textbf{Sequential ops}\\
+    \midrule
+    Recurrent & $O(n d^2)$ & $O(n)$\\
+    Convolution & $O(k n d^2)$ & $O(1)$\\
+    Self-attention & $O(n^2 d)$ & $O(1)$\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{Self-attention trades quadratic length cost for full parallelism and short paths.}
+\end{frame}
+
+\begin{frame}{Efficient attention variants}
+  \begin{itemize}
+    \item Sparse attention: attend to a subset of positions.
+    \item Linear/kernelized attention: $O(n)$ approximations.
+    \item FlashAttention: exact, memory-efficient implementation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Embeddings and tokenization}
+  \begin{itemize}
+    \item Input tokens are embedded into $d$-dimensional vectors.
+    \item Subword tokenization (BPE) balances vocabulary size and coverage.
+    \item Output projection maps back to vocabulary logits.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The full transformer, end to end}
+  \begin{enumerate}
+    \item Embed tokens $+$ positional encodings.
+    \item $N$ encoder blocks (self-attention $+$ FFN).
+    \item $N$ decoder blocks (masked self-attn $+$ cross-attn $+$ FFN).
+    \item Linear $+$ softmax to predict the next token.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Encoder-only, decoder-only, encoder--decoder}
+  \begin{description}
+    \item[Encoder-only] BERT --- understanding/classification.
+    \item[Decoder-only] GPT --- generation.
+    \item[Encoder--decoder] T5, translation --- sequence-to-sequence.
+  \end{description}
+  \footnotesize We revisit these families in Week 15.
+\end{frame}
+
+\begin{frame}{Regularization and stability tricks}
+  \begin{itemize}
+    \item Dropout on attention weights and FFN.
+    \item Label smoothing; weight decay.
+    \item Warmup schedule to avoid early divergence.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpreting attention --- a caution}
+  \begin{itemize}
+    \item Attention maps are suggestive but not a full explanation.
+    \item High weight $\neq$ causal importance.
+    \item Use alongside other interpretability tools.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Spatio-temporal transformers for traffic}
+  \begin{cebox}{Transportation}
+    \footnotesize Attend over \emph{space} (correlated detectors / road graph) and \emph{time} (recent history) to forecast network-wide speeds --- often outperforming RNN baselines, especially under incidents.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: multi-horizon speed forecast}
+  \begin{cebox}{Transportation}
+    \footnotesize Encoder attends over 2 hours of multivariate detector data; decoder emits the next 6 steps. Positional encodings mark time-of-day; multi-head attention links upstream/downstream sensors.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Scaling and the road to LLMs}
+  \begin{itemize}
+    \item Transformers scale smoothly with data, compute, and parameters.
+    \item Pretraining on massive corpora yields general models.
+    \item This sets up large language and vision-language models (Week 15).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 12 summary}
+  \begin{takeaways}
+    \item Attention is content-based weighted averaging; multi-head captures many relations.
+    \item Self-attention gives global context; positional encoding restores order.
+    \item Transformer blocks $=$ attention $+$ FFN $+$ residual/LayerNorm.
+    \item Transformers parallelize and model long range better than RNNs.
+    \item They power modern vision, language, and traffic models.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Computer vision I: augmentation and object detection.
+  \end{block}
+\end{frame}

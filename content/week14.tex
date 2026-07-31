@@ -1,0 +1,334 @@
+% ==================== WEEK 14 : Computer Vision II --- R-CNN & Segmentation ====================
+% Two meetings. Textbook: D2L Ch.14 (Computer Vision).
+\title[Computer Vision II]{Computer Vision II: R-CNN \& Semantic Segmentation}
+\subtitle{Week 14 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Trace the R-CNN $\to$ Fast $\to$ Faster $\to$ Mask R-CNN evolution.
+      \item Explain region proposals and RoI pooling/align.
+      \item Define semantic, instance, and panoptic segmentation.
+      \item Describe transposed convolution and fully convolutional networks.
+      \item Apply segmentation to pavement and flood mapping.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 14.8--14.11.
+\end{frame}
+
+\section{Lecture 14A --- Region-Based CNNs}
+
+\begin{frame}{Two-stage detection recap}
+  \begin{itemize}
+    \item Stage 1: propose candidate regions likely to contain objects.
+    \item Stage 2: classify and refine each proposal.
+    \item Often more accurate than one-stage; historically slower.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Region proposals}
+  \begin{itemize}
+    \item Early method: \emph{selective search} groups similar pixels into regions.
+    \item Produces $\sim$2000 class-agnostic candidate boxes.
+    \item Later replaced by a learned proposal network.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{R-CNN}
+  \begin{enumerate}
+    \item Propose regions (selective search).
+    \item Warp each region; run a CNN per region.
+    \item Classify with an SVM; refine the box.
+  \end{enumerate}
+  \begin{alertblock}{Limitation}
+    A full CNN pass \emph{per region} $\Rightarrow$ very slow (thousands of passes per image).
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Fast R-CNN}
+  \begin{itemize}
+    \item Run the CNN \emph{once} on the whole image.
+    \item Extract per-region features with \textbf{RoI pooling}.
+    \item Single network, one multi-task loss (class $+$ box).
+  \end{itemize}
+  \keyidea{Share computation across proposals --- a large speed-up.}
+\end{frame}
+
+\begin{frame}{RoI pooling}
+  \begin{itemize}
+    \item Crop a fixed-size feature grid ($7\times7$) from any proposal.
+    \item Enables a fixed-size head regardless of region size.
+    \item Quantization introduces small misalignment.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{RoIAlign}
+  \begin{itemize}
+    \item Bilinear sampling instead of quantized pooling.
+    \item Removes misalignment --- important for masks.
+    \item Introduced with Mask R-CNN.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Faster R-CNN}
+  \begin{itemize}
+    \item Replace selective search with a learned \textbf{Region Proposal Network} (RPN).
+    \item RPN shares features with the detector --- end-to-end, near real-time.
+    \item The dominant two-stage design.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The Region Proposal Network}
+  \begin{itemize}
+    \item Slides over the feature map; at each location scores anchors as object/background.
+    \item Regresses proposal boxes from anchors.
+    \item Top proposals go to the detection head.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Mask R-CNN}
+  \begin{itemize}
+    \item Adds a per-region \emph{mask} branch to Faster R-CNN.
+    \item Predicts a binary mask for each detected instance.
+    \item Yields \textbf{instance segmentation}: separate masks per object.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Object detection vs.\ instance segmentation}
+  \twocol{%
+    \textbf{Detection}
+    \begin{itemize}\item box $+$ class per object\end{itemize}}{%
+    \textbf{Instance segmentation}
+    \begin{itemize}\item pixel mask $+$ class per object\end{itemize}}
+  \vspace{0.3em}
+  \keyidea{Masks give shape and area --- useful for measuring defects, not just locating them.}
+\end{frame}
+
+\begin{frame}{Worked example: bridge-defect localization}
+  \begin{cebox}{Structures}
+    \footnotesize Mask R-CNN detects and \emph{outlines} spalls and cracks on a bridge deck. The mask area quantifies defect size for condition rating --- more informative than a bounding box alone.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Lecture 14A summary}
+  \begin{takeaways}
+    \item R-CNN $\to$ Fast $\to$ Faster $\to$ Mask: progressively end-to-end.
+    \item RoI pooling/Align extract fixed features from proposals.
+    \item The RPN learns region proposals.
+    \item Mask R-CNN adds per-instance masks.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 14B --- Semantic Segmentation}
+
+\begin{frame}{Segmentation tasks}
+  \begin{description}
+    \item[Semantic] label every pixel by class (road, vehicle, sky) --- no instances.
+    \item[Instance] separate individual objects of the same class.
+    \item[Panoptic] both combined.
+  \end{description}
+  \centering
+  \begin{tikzpicture}[font=\tiny]
+    \fill[NDSUgreen!40](0,0)rectangle(1.4,1);\fill[NDSUgold!50](1.4,0)rectangle(2.4,1);
+    \fill[NDSUgray!40](0,1)rectangle(2.4,1.4);
+    \node at(1.2,-0.3){per-pixel class map};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Segmentation as pixel-wise classification}
+  \begin{itemize}
+    \item Predict a class for \emph{every} pixel.
+    \item Output has the same spatial size as the input.
+    \item Loss: pixel-wise cross-entropy (summed/averaged over pixels).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The upsampling problem}
+  \begin{itemize}
+    \item CNNs downsample; segmentation needs full-resolution output.
+    \item We must learn to \emph{upsample} feature maps.
+    \item Enter transposed convolution.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transposed convolution}
+  \begin{itemize}
+    \item Learns to expand a small feature map to a larger one.
+    \item Also called ``deconvolution'' (a misnomer) or fractionally-strided conv.
+    \item Parameters are learned like any convolution.
+  \end{itemize}
+  \[ \text{small map} \;\xrightarrow{\text{transposed conv}}\; \text{larger map} \]
+\end{frame}
+
+\begin{frame}{Fully convolutional networks (FCN)}
+  \centering
+  \begin{tikzpicture}[font=\tiny,node distance=3mm]
+    \node[box](i){input};
+    \node[box,right=of i](e){encoder\\(downsample)};
+    \node[box,right=of e](d){decoder\\(upsample)};
+    \node[gbox,right=of d](o){pixel map};
+    \draw[conn](i)--(e);\draw[conn](e)--(d);\draw[conn](d)--(o);
+    \draw[conn,NDSUgold!80!black,thick](e.north) to[out=60,in=120] (d.north);
+  \end{tikzpicture}
+  \begin{itemize}
+    \item Replace dense layers with convolutions $\Rightarrow$ any-size input, dense output.
+    \item Skip connections recover fine detail lost in downsampling.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{U-Net}
+  \begin{itemize}
+    \item Symmetric encoder--decoder with skip connections at each scale.
+    \item Excellent with limited labeled data.
+    \item The standard for medical and engineering segmentation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Dilated convolutions for context}
+  \begin{itemize}
+    \item Enlarge the receptive field without losing resolution.
+    \item Capture wide scene context for each pixel.
+    \item Used in DeepLab-style segmentation networks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Segmentation losses}
+  \begin{itemize}
+    \item Pixel-wise cross-entropy (default).
+    \item \textbf{Dice loss} directly optimizes overlap --- good for thin/rare classes.
+    \item Combine CE $+$ Dice for robustness.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Class imbalance in segmentation}
+  \begin{itemize}
+    \item Background pixels vastly outnumber cracks/defects.
+    \item Weight the loss or use Dice/focal loss.
+    \item Report per-class IoU, not just overall accuracy.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Segmentation metrics}
+  \begin{itemize}
+    \item \textbf{Pixel accuracy:} fraction of correctly labeled pixels (misleads under imbalance).
+    \item \textbf{mIoU:} mean Intersection-over-Union across classes --- the standard.
+  \end{itemize}
+  \keyidea{IoU underlies both detection (mAP) and segmentation (mIoU).}
+\end{frame}
+
+\begin{frame}{Worked example: pavement crack segmentation}
+  \begin{cebox}{Transportation}
+    \footnotesize A U-Net labels each pixel crack/no-crack on pavement images.
+    \begin{itemize}
+      \item Dice $+$ weighted CE handles the thin, rare crack class.
+      \item Output masks give crack length/width for automated distress rating.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: flood-extent mapping}
+  \begin{cebox}{Water resources}
+    \footnotesize Segment water vs.\ land in satellite/drone imagery to map flood extent. mIoU on the water class measures accuracy; results feed inundation and damage assessment.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Annotation for segmentation}
+  \begin{itemize}
+    \item Pixel-level labels are expensive; use polygon tools and pre-labeling.
+    \item Weak/semi-supervised methods reduce labeling burden.
+    \item Consistent class boundaries matter for mIoU.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The multi-task loss of Mask R-CNN}
+  \[ \loss = \loss_{\text{cls}} + \loss_{\text{box}} + \loss_{\text{mask}}. \]
+  \begin{itemize}
+    \item Classification, box regression, and per-pixel mask terms.
+    \item The mask branch predicts one binary mask per class.
+    \item RoIAlign keeps masks spatially accurate.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Panoptic segmentation}
+  \begin{itemize}
+    \item Unifies ``stuff'' (road, sky) and ``things'' (cars, signs).
+    \item Every pixel gets a class \emph{and} an instance id (for things).
+    \item A complete scene description for autonomous driving.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Encoder--decoder design choices}
+  \begin{itemize}
+    \item Encoder depth sets semantic richness; decoder recovers resolution.
+    \item Skip connections carry fine detail across the bottleneck.
+    \item Backbone can be a pretrained classifier (transfer learning).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transposed convolution vs.\ upsampling + conv}
+  \begin{itemize}
+    \item Transposed conv learns the upsampling filter.
+    \item Alternative: bilinear upsample then a normal conv (fewer artifacts).
+    \item Checkerboard artifacts can appear --- choose kernel/stride carefully.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Boundary accuracy}
+  \begin{itemize}
+    \item Object edges are the hardest pixels.
+    \item Boundary-aware losses and higher resolution help.
+    \item Critical for measuring crack width or defect area.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Semi- and weakly-supervised segmentation}
+  \begin{itemize}
+    \item Full pixel labels are costly.
+    \item Use image-level labels, scribbles, or pseudo-labels.
+    \item Reduces annotation burden for large engineering datasets.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transfer learning for segmentation}
+  \begin{itemize}
+    \item Initialize the encoder from an ImageNet backbone.
+    \item Fine-tune the whole U-Net on your masks.
+    \item Essential when labeled masks are few.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Quantifying defects from masks}
+  \begin{cebox}{Transportation / structures}
+    \footnotesize From a crack mask: skeletonize to get length, measure width along the skeleton, and compute total distressed area --- turning pixels into engineering quantities for condition rating.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{3-D and point-cloud segmentation (outlook)}
+  \begin{itemize}
+    \item LiDAR point clouds segment road, curb, and objects in 3-D.
+    \item Networks: PointNet, sparse 3-D convolutions.
+    \item Growing role in mapping and autonomous driving.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Detection vs.\ segmentation: which to use?}
+  \begin{itemize}
+    \item Need location/count $\Rightarrow$ detection (boxes).
+    \item Need shape/area/extent $\Rightarrow$ segmentation (masks).
+    \item Need both per object $\Rightarrow$ instance segmentation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 14 summary}
+  \begin{takeaways}
+    \item R-CNN family: shared features, learned proposals, per-instance masks.
+    \item Semantic/instance/panoptic differ in granularity.
+    \item Transposed convolution upsamples; FCN/U-Net produce dense maps.
+    \item Handle class imbalance; report mIoU.
+    \item Segmentation powers pavement distress and flood mapping.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Large language models and vision-language models.
+  \end{block}
+\end{frame}

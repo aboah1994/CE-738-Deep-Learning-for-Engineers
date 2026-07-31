@@ -1,0 +1,375 @@
+% ==================== WEEK 6 : Convolutional Neural Networks ====================
+% Two meetings. Textbook: D2L Ch.7 (Convolutional Neural Networks).
+\title[CNNs]{Convolutional Neural Networks}
+\subtitle{Week 6 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Motivate convolution via translation invariance and locality.
+      \item Compute convolution outputs, sizes, padding, and stride.
+      \item Explain channels, receptive fields, and parameter sharing.
+      \item Use pooling for downsampling and invariance.
+      \item Assemble and train a classic CNN (LeNet).
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 7.
+\end{frame}
+
+\section{Lecture 6A --- The Convolution Operation}
+
+\begin{frame}{Fully connected layers don't scale to images}
+  \begin{itemize}
+    \item A $1000\times1000$ RGB image flattened $=3\times10^6$ inputs.
+    \item One dense hidden unit $\Rightarrow$ millions of weights \emph{each}.
+    \item Ignores that nearby pixels are related and objects can move.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize A traffic camera frame is huge; a flat model would need billions of weights and still miss that a car looks the same anywhere in the frame.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Two priors for images}
+  \begin{description}
+    \item[Translation invariance] a pattern (a car, a crack) should be detected anywhere.
+    \item[Locality] early features depend only on nearby pixels.
+  \end{description}
+  \keyidea{Convolution builds both priors into the architecture, drastically cutting parameters.}
+\end{frame}
+
+\begin{frame}{From dense to convolution}
+  \begin{itemize}
+    \item Constrain the dense weight to depend only on the \emph{offset}, not absolute position (translation invariance).
+    \item Constrain it to a small window (locality).
+    \item The result is a shared local kernel --- a convolution.
+  \end{itemize}
+  \[ H_{ij} = \sum_{a=-\Delta}^{\Delta}\sum_{b=-\Delta}^{\Delta} K_{ab}\, X_{i+a,\,j+b} + b_0. \]
+\end{frame}
+
+\begin{frame}{The convolution operation, visually}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize]
+    \foreach \x in {0,1,2}\foreach \y in {0,1,2}{\draw[NDSUgray](\x*0.5,\y*0.5) rectangle ++(0.5,0.5);}
+    \draw[NDSUgreen,very thick](0,1)rectangle(1,2);
+    \node at (0.75,-0.4){input};
+    \node at (2.2,1){$\ast$};
+    \foreach \x in {0,1}\foreach \y in {0,1}{\draw[NDSUgold!80!black,thick](2.8+\x*0.5,0.5+\y*0.5) rectangle ++(0.5,0.5);}
+    \node at (3.3,-0.4){kernel};
+    \node at (4.4,1){$=$};
+    \foreach \x in {0,1}\foreach \y in {0,1}{\draw[NDSUgreen,fill=NDSUlight](5+\x*0.5,0.5+\y*0.5) rectangle ++(0.5,0.5);}
+    \node at (5.5,-0.4){output};
+  \end{tikzpicture}
+  \vspace{0.3em}
+  \begin{itemize}
+    \item Slide the kernel; each output pixel is a dot product with a local patch.
+    \item Technically cross-correlation; the learned kernel absorbs the flip.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: an edge-detecting kernel}
+  \begin{cebox}{Transportation --- lane-line / crack edges}
+    The kernel $\mat{K}=[\,1\ \ -1\,]$ detects vertical intensity changes:
+    on a row $[\,5\ 5\ 5\ 2\ 2\,]$ it outputs $[\,0\ 0\ 3\ 0\,]$ --- a spike where the edge is.
+    A CNN \emph{learns} such kernels instead of hand-coding them.
+  \end{cebox}
+  \footnotesize Early layers learn edges/lines; later layers combine them into lane markings and vehicles.
+\end{frame}
+
+\begin{frame}{Padding}
+  \begin{itemize}
+    \item Convolution shrinks the image; padding adds a border of zeros.
+    \item ``Same'' padding $p=(k-1)/2$ keeps the spatial size when stride $=1$.
+    \item Preserves edge information across many layers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Stride}
+  \begin{itemize}
+    \item Stride $s$ moves the kernel $s$ pixels per step.
+    \item $s>1$ downsamples the output, reducing compute.
+    \item An alternative to pooling for downsampling.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Output size formula}
+  For input $n$, kernel $k$, padding $p$, stride $s$:
+  \[ n_{\text{out}} = \left\lfloor \frac{n + 2p - k}{s} \right\rfloor + 1. \]
+  \begin{cebox}{Worked example}
+    \footnotesize Input $224$, kernel $3$, padding $1$, stride $2$:
+    $\left\lfloor (224+2-3)/2\right\rfloor+1 = 112$. The map halves in size.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Multiple input channels}
+  \begin{itemize}
+    \item Input has $c_{\text{in}}$ channels (RGB $=3$).
+    \item Each output channel uses a $c_{\text{in}}\times k\times k$ kernel; sum over input channels.
+  \end{itemize}
+  \[ H_{ij} = \sum_{c=1}^{c_{\text{in}}}\sum_{a,b} K_{c,a,b}\, X_{c,\,i+a,\,j+b}. \]
+\end{frame}
+
+\begin{frame}{Multiple output channels}
+  \begin{itemize}
+    \item $c_{\text{out}}$ kernels $\Rightarrow$ $c_{\text{out}}$ feature maps.
+    \item Each detects a different pattern (edges, colors, textures).
+    \item Parameters: $c_{\text{out}}\cdot c_{\text{in}}\cdot k^2$ (plus biases) --- independent of image size.
+  \end{itemize}
+  \keyidea{Parameter count depends on kernels and channels, \emph{not} on how big the image is.}
+\end{frame}
+
+\begin{frame}{The $1\times1$ convolution}
+  \begin{itemize}
+    \item Acts as a per-pixel dense layer across channels.
+    \item Mixes channel information; cheaply changes channel count.
+    \item Building block of modern backbones (Week 7).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Lecture 6A summary}
+  \begin{takeaways}
+    \item Convolutions encode locality and translation invariance with few parameters.
+    \item Output size follows the padding/stride formula.
+    \item Channels detect many patterns; parameter count is image-size independent.
+    \item $1\times1$ convolutions mix channels.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 6B --- Building \& Training CNNs}
+
+\begin{frame}{Receptive field}
+  \begin{itemize}
+    \item The receptive field is the input region influencing one activation.
+    \item It \emph{grows} with depth: stacked $3\times3$ convs see wider context.
+    \item Two $3\times3$ layers $\approx$ one $5\times5$ field, fewer parameters, more nonlinearity.
+  \end{itemize}
+  \keyidea{Depth lets small kernels aggregate large context efficiently.}
+\end{frame}
+
+\begin{frame}{Pooling layers}
+  \twocol{%
+    \begin{itemize}
+      \item Downsample feature maps; add small-shift invariance.
+      \item \textbf{Max pooling:} maximum in each window.
+      \item \textbf{Average pooling:} mean in each window.
+      \item No learnable parameters.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\scriptsize]
+      \foreach \x/\y/\v in {0/1/3,1/1/1,0/0/2,1/0/0}{
+        \draw[NDSUgray](\x*0.5,\y*0.5)rectangle++(0.5,0.5);\node at(\x*0.5+0.25,\y*0.5+0.25){\v};}
+      \node at(1.4,0.5){$\to$};
+      \draw[NDSUgreen,fill=NDSUlight](1.8,0.25)rectangle++(0.5,0.5);\node at(2.05,0.5){3};
+      \node at(1.05,-0.35){max pool};
+    \end{tikzpicture}}
+  \footnotesize Modern nets increasingly replace pooling with strided convolutions.
+\end{frame}
+
+\begin{frame}{Feature hierarchy}
+  \begin{itemize}
+    \item Layer 1: edges and colors.
+    \item Middle layers: textures, corners, motifs (lane markings).
+    \item Deep layers: object parts and whole objects (vehicles).
+  \end{itemize}
+  \keyidea{CNNs learn a hierarchy of increasingly abstract, task-relevant features.}
+\end{frame}
+
+\begin{frame}{LeNet-5 architecture}
+  \centering
+  \begin{tikzpicture}[font=\tiny,node distance=2.5mm]
+    \node[box](i){$1{\times}28{\times}28$\\input};
+    \node[box,right=of i](c1){conv\\$6{\times}28{\times}28$};
+    \node[box,right=of c1](p1){pool\\$6{\times}14{\times}14$};
+    \node[box,right=of p1](c2){conv\\$16{\times}10{\times}10$};
+    \node[box,right=of c2](p2){pool\\$16{\times}5{\times}5$};
+    \node[gbox,right=of p2](f){FC\\$\to$10};
+    \draw[conn](i)--(c1);\draw[conn](c1)--(p1);\draw[conn](p1)--(c2);
+    \draw[conn](c2)--(p2);\draw[conn](p2)--(f);
+  \end{tikzpicture}
+  \begin{itemize}
+    \item Alternating conv $+$ pool blocks extract hierarchical features.
+    \item Flatten $\to$ fully connected classifier head.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{LeNet in PyTorch}
+\begin{lstlisting}
+net = nn.Sequential(
+    nn.Conv2d(1, 6, 5, padding=2), nn.ReLU(), nn.AvgPool2d(2),
+    nn.Conv2d(6, 16, 5), nn.ReLU(), nn.AvgPool2d(2),
+    nn.Flatten(),
+    nn.Linear(16*5*5, 120), nn.ReLU(),
+    nn.Linear(120, 84), nn.ReLU(),
+    nn.Linear(84, 10))
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}{Training a CNN}
+  \begin{itemize}
+    \item Exactly the Week 2 loop: forward, loss, backward, step.
+    \item Loss: cross-entropy; optimizer: Adam or SGD$+$momentum.
+    \item Use a GPU --- convolutions are where GPUs shine.
+    \item Augment images (flips, crops) to regularize.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Parameter efficiency vs.\ an MLP}
+  \begin{cebox}{Same task, far fewer weights}
+    \footnotesize A conv layer with 16 kernels of size $3\times3\times3$ has $16\cdot27+16=448$ parameters --- independent of image size. A dense layer over a $224^2$ image would need \emph{millions}. Same or better accuracy, tiny footprint.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: pavement crack detection}
+  \begin{cebox}{Transportation / structures}
+    Classify $128\times128$ pavement patches as \{crack, no crack\}.
+    \begin{itemize}
+      \item 3 conv$+$pool blocks $\to$ global average pool $\to$ dense $\to$ 2 logits.
+      \item Augment: rotations, brightness, since cracks appear at any angle/lighting.
+      \item Metric: recall (don't miss real cracks) and precision.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Data layout and cost}
+  \begin{itemize}
+    \item Tensors are \texttt{(N, C, H, W)}: batch, channels, height, width.
+    \item Conv cost $\approx O(N\cdot c_{\text{out}}\cdot c_{\text{in}}\cdot k^2\cdot H\cdot W)$.
+    \item Downsampling early (stride/pool) keeps later layers affordable.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Common pitfalls}
+  \begin{itemize}
+    \item Forgetting to normalize image inputs.
+    \item Wrong tensor shape into the first dense layer (compute it!).
+    \item Too little data $\Rightarrow$ use augmentation and transfer learning (Week 7).
+    \item Mismatched train/test preprocessing.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Learning the kernel}
+  \begin{itemize}
+    \item Kernel weights are parameters --- trained by backprop like any others.
+    \item Gradient of the loss w.r.t.\ a kernel entry sums over all positions it touched.
+    \item The network discovers which patterns are useful for the task.
+  \end{itemize}
+  \keyidea{We do not design filters; gradient descent learns them from data.}
+\end{frame}
+
+\begin{frame}{Convolution vs.\ cross-correlation}
+  \begin{itemize}
+    \item Math convolution flips the kernel; frameworks skip the flip (cross-correlation).
+    \item Since the kernel is \emph{learned}, the flip is irrelevant --- it is absorbed.
+    \item Just be consistent between training and inference.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: a $3\times3$ convolution by hand}
+  \begin{cebox}{Small numbers}
+    \footnotesize Patch $\begin{bmatrix}1&2&0\\0&1&3\\2&1&1\end{bmatrix}$, kernel $\begin{bmatrix}1&0&-1\\1&0&-1\\1&0&-1\end{bmatrix}$ (vertical edge).
+    Elementwise product summed:
+    \[ (1{+}0{+}2)-(0{+}3{+}1)=3-4=-1. \]
+    One output pixel $=-1$: a mild right-to-left intensity increase.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Translation equivariance vs.\ invariance}
+  \begin{itemize}
+    \item Convolution is \emph{equivariant}: shift the input, the feature map shifts too.
+    \item Pooling / global pooling adds \emph{invariance}: the answer is unchanged by small shifts.
+    \item Together: detect a pattern anywhere, then decide regardless of position.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Dilated (atrous) convolution}
+  \begin{itemize}
+    \item Insert gaps in the kernel to enlarge the receptive field without more parameters.
+    \item Captures wide context cheaply --- popular in segmentation (Week 14).
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Useful for wide road scenes where context (many lanes) matters for each pixel.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Depthwise separable convolution}
+  \begin{itemize}
+    \item Split a conv into a depthwise (per-channel) $+$ a $1\times1$ pointwise conv.
+    \item Far fewer multiplications for similar accuracy.
+    \item Powers mobile/edge models (MobileNet) --- relevant for roadside devices.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Global average pooling as a head}
+  \begin{itemize}
+    \item Average each final feature map to one number, then a small dense layer.
+    \item Drastically fewer parameters than a flattened dense head.
+    \item More robust to object position.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CNN vs.\ MLP: accuracy and size}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Model} & \textbf{Params} & \textbf{Fashion-MNIST acc.}\\
+    \midrule
+    Softmax regression & $\sim$8k & $\sim$84\%\\
+    MLP (2 hidden) & $\sim$0.2M & $\sim$88\%\\
+    LeNet-style CNN & $\sim$60k & $\sim$90\%+\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.4em}
+  \keyidea{CNNs achieve higher accuracy with \emph{fewer} parameters on images.}
+\end{frame}
+
+\begin{frame}{Visualizing what CNNs learn}
+  \begin{itemize}
+    \item Early filters resemble edge/color detectors.
+    \item Deeper units respond to textures, parts, then whole objects.
+    \item Feature-map and saliency visualizations aid debugging and trust.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Preprocessing images correctly}
+  \begin{itemize}
+    \item Resize/crop to a fixed input size.
+    \item Normalize with dataset (or ImageNet) mean/std.
+    \item Apply the \emph{same} normalization at train and test time.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CNN applications in transportation \& civil}
+  \begin{multicols}{2}
+  \begin{itemize}
+    \item Vehicle/pedestrian detection
+    \item Pavement crack \& pothole ID
+    \item Bridge/culvert inspection
+    \item Traffic-sign recognition
+    \item Work-zone monitoring
+    \item Flood extent from imagery
+    \item Land-use classification
+    \item License-plate reading
+  \end{itemize}
+  \end{multicols}
+\end{frame}
+
+\begin{frame}{From LeNet to modern backbones}
+  \begin{itemize}
+    \item LeNet proves the blueprint; real tasks need deeper nets.
+    \item Next week: AlexNet, VGG, Inception, ResNet, DenseNet.
+    \item And transfer learning to cope with small engineering datasets.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 6 summary}
+  \begin{takeaways}
+    \item Convolution builds locality and translation invariance with few parameters.
+    \item Padding/stride control size; channels detect many patterns.
+    \item Pooling downsamples and adds invariance; depth grows the receptive field.
+    \item LeNet: conv/pool blocks $+$ a dense head --- the CNN blueprint.
+    \item CNNs are vastly more parameter-efficient than MLPs on images.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Advanced CNN backbones: AlexNet, VGG, GoogLeNet, ResNet, DenseNet.
+  \end{block}
+\end{frame}

@@ -1,0 +1,341 @@
+% ==================== WEEK 15 : Large Language Models & VLMs ====================
+% Two meetings. Textbook: D2L Ch.15-16 (NLP pretraining/applications) + LLM overview.
+\title[LLMs \& VLMs]{Large Language Models \& Vision-Language Models}
+\subtitle{Week 15 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Explain pretraining objectives (masked vs.\ autoregressive).
+      \item Distinguish BERT-style encoders from GPT-style decoders.
+      \item Describe scaling laws, fine-tuning, and alignment (RLHF).
+      \item Explain how vision-language models connect images and text.
+      \item Identify engineering applications and their risks.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 15--16 (pretraining, BERT, word embeddings).
+\end{frame}
+
+\section{Lecture 15A --- Large Language Models}
+
+\begin{frame}{The pretrain--finetune paradigm}
+  \begin{itemize}
+    \item \textbf{Pretrain} on massive unlabeled text (self-supervised).
+    \item \textbf{Adapt} to downstream tasks with little labeled data.
+    \item Transformers (Week 12) are the backbone.
+  \end{itemize}
+  \keyidea{Self-supervision turns the internet into training signal --- no manual labels.}
+\end{frame}
+
+\begin{frame}{Word embeddings}
+  \begin{itemize}
+    \item Map words to dense vectors; similar words end up nearby.
+    \item \textbf{word2vec / GloVe:} learn from co-occurrence.
+    \item Static: one vector per word regardless of context.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Contextual embeddings}
+  \begin{itemize}
+    \item The meaning of ``bank'' depends on context (river vs.\ money).
+    \item Transformers produce \emph{context-dependent} token representations.
+    \item Foundation of BERT and GPT.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Masked language modeling (BERT)}
+  \begin{itemize}
+    \item Hide random tokens; predict them from both sides.
+    \item \emph{Encoder}, bidirectional --- great for understanding.
+    \item Fine-tune for classification, tagging, retrieval.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Autoregressive language modeling (GPT)}
+  \[ \loss_{\text{AR}} = -\sum_t \log P(x_t\mid x_{<t}). \]
+  \begin{itemize}
+    \item Predict the next token left-to-right.
+    \item \emph{Decoder}, causal --- great for generation.
+    \item Scales to today's large language models.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{BERT vs.\ GPT}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+     & \textbf{BERT} & \textbf{GPT}\\
+    \midrule
+    Architecture & encoder & decoder\\
+    Attention & bidirectional & causal (masked)\\
+    Objective & masked LM & next-token\\
+    Best at & understanding & generation\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Tokenization}
+  \begin{itemize}
+    \item Subword tokenization (BPE, WordPiece) balances vocabulary and coverage.
+    \item Handles rare/technical terms by composition.
+    \item Token count drives cost and context limits.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scaling laws}
+  \twocol{%
+    \begin{itemize}
+      \item Loss falls predictably with model size, data, and compute.
+      \item Bigger models are more sample-efficient.
+      \item Guides how to allocate a compute budget.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[width=\textwidth,height=3cm,ticks=none,axis lines=left,
+        xlabel={\scriptsize log compute},ylabel={\scriptsize loss}]
+        \addplot[NDSUgreen,very thick,domain=1:10,samples=40]{3/x+0.4};
+      \end{axis}
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Emergent abilities}
+  \begin{itemize}
+    \item Some capabilities appear only past a scale threshold.
+    \item Examples: multi-step reasoning, in-context learning.
+    \item Motivates very large models --- with real compute cost.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{In-context learning \& prompting}
+  \begin{itemize}
+    \item Provide examples in the prompt; no weight updates.
+    \item Zero-shot, few-shot, and chain-of-thought prompting.
+    \item Fast to try, but sensitive to prompt wording.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Adapting LLMs}
+  \begin{description}
+    \item[Prompting] in-context examples, no training.
+    \item[Fine-tuning] update weights on task data.
+    \item[PEFT / LoRA] train small adapters --- cheap and modular.
+    \item[Instruction tuning] fine-tune to follow natural-language instructions.
+  \end{description}
+\end{frame}
+
+\begin{frame}{LoRA in one idea}
+  \begin{itemize}
+    \item Freeze the big weights; learn a low-rank update $\Delta W = AB$.
+    \item Tiny number of trainable parameters.
+    \item Swap adapters per task without copying the whole model.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Alignment: RLHF}
+  \begin{enumerate}
+    \item Collect human preference comparisons of model outputs.
+    \item Train a reward model to predict preferences.
+    \item Optimize the LLM against the reward (PPO) --- or use DPO.
+  \end{enumerate}
+  \keyidea{Alignment makes models helpful, honest, and harmless --- not just fluent.}
+\end{frame}
+
+\begin{frame}{Lecture 15A summary}
+  \begin{takeaways}
+    \item Pretrain $+$ adapt is the modern recipe; transformers are the backbone.
+    \item BERT understands; GPT generates.
+    \item Scaling laws guide growth; emergent abilities appear at scale.
+    \item Prompting, fine-tuning, LoRA, and RLHF adapt and align models.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 15B --- Vision-Language Models \& Practice}
+
+\begin{frame}{Hallucination}
+  \begin{itemize}
+    \item LLMs can produce confident but wrong statements.
+    \item They model \emph{plausibility}, not ground truth.
+    \item Verify outputs for engineering use.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Retrieval-augmented generation (RAG)}
+  \begin{itemize}
+    \item Retrieve relevant documents; condition the model on them.
+    \item Grounds answers in a trusted knowledge base.
+    \item Reduces hallucination; keeps knowledge up to date.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Answer questions from the MUTCD or a DOT design manual by retrieving the exact clauses.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Practical concerns}
+  \begin{itemize}
+    \item Cost and latency; context-length limits.
+    \item Data privacy and security (don't leak sensitive data).
+    \item Reproducibility and version control of prompts/models.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Evaluating LLMs}
+  \begin{itemize}
+    \item Task benchmarks, human evaluation, and preference tests.
+    \item Check factuality, safety, and calibration --- not just fluency.
+    \item Domain-specific evals for engineering tasks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Connecting images and text: CLIP}
+  \begin{itemize}
+    \item Train image and text encoders so matching pairs align (contrastive).
+    \item Enables \emph{zero-shot} classification from text prompts.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\tiny,node distance=4mm]
+    \node[box](img){image\\encoder};
+    \node[box,below=3mm of img](txt){text\\encoder};
+    \node[gbox,right=12mm of img](s){shared\\embedding};
+    \draw[conn](img)--(s);\draw[conn](txt)-- (s);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Contrastive pretraining}
+  \begin{itemize}
+    \item Pull matching image--text pairs together; push mismatches apart.
+    \item Learns transferable representations from web-scale pairs.
+    \item Backbone of many vision-language systems.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Captioning and visual question answering}
+  \begin{itemize}
+    \item \textbf{Captioning:} generate a description of an image.
+    \item \textbf{VQA:} answer natural-language questions about an image.
+    \item Combine a vision encoder with a language decoder.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Multimodal LLMs}
+  \begin{itemize}
+    \item Feed image (and other) tokens into an LLM for unified reasoning.
+    \item One model handles text, images, and more.
+    \item Rapidly improving; powerful for inspection and reporting.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: crash-report summarization}
+  \begin{cebox}{Transportation}
+    \footnotesize An LLM (with RAG over a crash database) summarizes narratives, extracts contributing factors, and drafts a standardized report --- with a human reviewing before filing.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: VLM for inspection}
+  \begin{cebox}{Structures / transportation}
+    \footnotesize A vision-language model captions inspection photos (``moderate spalling with exposed rebar''), answers questions, and pre-fills condition forms --- accelerating field workflows.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Ethics, bias, and safety}
+  \begin{itemize}
+    \item Models inherit biases from training data.
+    \item High-stakes engineering decisions need human oversight.
+    \item Document limitations; validate before deployment.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Engineering outlook}
+  \begin{itemize}
+    \item LLMs: report generation, code, literature synthesis, design assistants.
+    \item VLMs: inspection, gauge reading, site-photo captioning.
+    \item Foundation models as flexible perception $+$ reasoning tools.
+  \end{itemize}
+  \keyidea{You now have the full stack: from a single neuron to multimodal foundation models.}
+\end{frame}
+
+\begin{frame}{Agents and tool use}
+  \begin{itemize}
+    \item LLMs can call tools/APIs and take multi-step actions.
+    \item Useful for querying databases, running analyses, drafting reports.
+    \item Keep a human in the loop for engineering decisions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Grounding on engineering documents}
+  \begin{cebox}{Transportation}
+    \footnotesize A RAG assistant over the MUTCD, HCM, and local design standards answers ``what is the minimum taper length for this work zone?'' by citing the exact reference.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Cost and efficiency}
+  \begin{itemize}
+    \item Distillation and quantization shrink models for deployment.
+    \item Smaller fine-tuned models can beat huge general models on narrow tasks.
+    \item Match model size to the job and budget.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Prompt engineering basics}
+  \begin{itemize}
+    \item Be specific; give examples; ask for structured output.
+    \item Provide relevant context (retrieved documents).
+    \item Iterate and evaluate on real cases.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Zero-shot classification with CLIP}
+  \begin{itemize}
+    \item Provide class names as text prompts.
+    \item Pick the image--text pair with highest similarity.
+    \item Classify without task-specific training data.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Prompt with ``a photo of a \{stop sign, yield sign, speed limit sign\}'' to label sign images zero-shot.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Foundation models: the big picture}
+  \begin{itemize}
+    \item One large pretrained model adapts to many tasks.
+    \item Shifts effort from architecture design to data and adaptation.
+    \item Lowers the barrier to applying AI in engineering.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations to keep in mind}
+  \begin{itemize}
+    \item Hallucination, bias, and brittleness under distribution shift.
+    \item Opaque reasoning; hard to certify for safety-critical use.
+    \item Always validate against domain requirements.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Responsible deployment}
+  \begin{itemize}
+    \item Human oversight for consequential decisions.
+    \item Log inputs/outputs; monitor for drift and misuse.
+    \item Respect privacy and data-governance rules.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Course wrap-up}
+  \begin{takeaways}
+    \item From linear regression to LLMs --- one consistent recipe: data, model, loss, optimizer.
+    \item CNNs for images, RNNs/transformers for sequences, PINNs for physics.
+    \item Generalization, regularization, and evaluation matter as much as architecture.
+    \item Deployment is a system: monitor, retrain, and keep humans in the loop.
+  \end{takeaways}
+\end{frame}
+
+\begin{frame}{Where to go next}
+  \begin{itemize}
+    \item Finish and present your term project.
+    \item Read papers with the vocabulary you now have.
+    \item Reproduce a model on your own transportation/civil data.
+    \item Keep building --- the field moves fast.
+  \end{itemize}
+  \begin{block}{Thank you!}
+    Best of luck on your projects.
+  \end{block}
+\end{frame}

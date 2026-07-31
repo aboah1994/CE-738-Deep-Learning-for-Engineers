@@ -1,0 +1,75 @@
+% ======================================================================
+%  CE 738 : Deep Learning for Engineers  --  FULL COURSE DECK
+%  North Dakota State University
+%
+%  This master file compiles ALL 15 weekly lectures into one PDF.
+%  To build a SINGLE week instead, set that week's file (Week01.tex ...
+%  Week15.tex) as the main document in Overleaf, or comment out the
+%  \input lines below that you don't want.
+%
+%  Compile with pdfLaTeX (Overleaf: Menu -> Compiler -> pdfLaTeX).
+% ======================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{ce738-common}
+
+% ---- global course metadata ----
+\author{Armstrong Aboah, Ph.D.~~\textbullet~~Trung Le, Ph.D.}
+\institute{Dept.\ of Civil, Construction \& Environmental Engineering\\North Dakota State University}
+\date{Fall 2026}
+
+\begin{document}
+
+% ---------- course cover ----------
+\title[CE 738 Deep Learning]{Deep Learning for Engineers}
+\subtitle{CE 738 \textbullet\ Full Course Lecture Series}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Course roadmap}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{enumerate}\setlength\itemsep{1pt}
+        \item Introduction \& Review
+        \item Fundamental Concepts I
+        \item Fundamental Concepts II
+        \item Linear Neural Networks \& Softmax
+        \item Multilayer Perceptrons
+        \item Convolutional Neural Networks
+        \item Advanced CNN Backbones
+        \item Sequence Modeling I (RNN/LSTM/GRU)
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{enumerate}\setlength\itemsep{1pt}\setcounter{enumi}{8}
+        \item Physics-Informed NNs I
+        \item Physics-Informed NNs II
+        \item Physics-Informed NNs III
+        \item Attention \& Transformers
+        \item Computer Vision I (Detection)
+        \item Computer Vision II (Segmentation)
+        \item Large Language Models \& VLMs
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+  \vfill
+  {\footnotesize Reference text: Zhang, Lipton, Li \& Smola, \emph{Dive into Deep Learning}.}
+\end{frame}
+
+% ---------- all weekly lectures ----------
+%\input{content/week01}
+%\input{content/week02}
+%\input{content/week03}
+%\input{content/week04}
+%\input{content/week05}
+%\input{content/week06}
+%\input{content/week07}
+%\input{content/week08}
+\input{content/week09}
+%\input{content/week10}
+%\input{content/week11}
+%\input{content/week12}
+%\input{content/week13}
+%\input{content/week14}
+%\input{content/week15}
+
+\end{document}

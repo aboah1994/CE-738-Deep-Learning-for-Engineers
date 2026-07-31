@@ -1,0 +1,380 @@
+% ==================== WEEK 5 : Multilayer Perceptrons ====================
+% Two meetings. Textbook: D2L Ch.5 (Multilayer Perceptrons).
+\title[Multilayer Perceptrons]{Multilayer Perceptrons}
+\subtitle{Week 5 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Explain why nonlinearity is essential (the XOR problem).
+      \item Compare activation functions and choose sensibly.
+      \item Trace forward propagation and backpropagation through an MLP.
+      \item State the universal approximation theorem and its caveats.
+      \item Diagnose vanishing/exploding gradients and choose initialization.
+      \item Build and train an MLP in PyTorch.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 5.
+\end{frame}
+
+\section{Lecture 5A --- Depth, Nonlinearity \& Backprop}
+
+\begin{frame}{Stacking linear layers is still linear}
+  Two linear layers: $\W_2(\W_1\x)=(\W_2\W_1)\x=\W'\x$.
+  \begin{itemize}
+    \item Without a nonlinearity, depth buys \emph{nothing}.
+    \item Insert an elementwise activation $\phi$ between layers:
+    \[ \vec h = \phi(\W_1\x+\bb_1),\qquad \vec o = \W_2\vec h + \bb_2. \]
+  \end{itemize}
+  \keyidea{Nonlinear activations are what let deep networks represent complex functions.}
+\end{frame}
+
+\begin{frame}{The XOR problem}
+  \twocol{%
+    \begin{itemize}
+      \item XOR is \emph{not} linearly separable.
+      \item No single line separates the classes.
+      \item One hidden layer with two units solves it.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[scale=1.2,font=\scriptsize]
+      \draw[NDSUgray,->](-0.3,0)--(1.4,0)node[right]{$x_1$};
+      \draw[NDSUgray,->](0,-0.3)--(0,1.4)node[above]{$x_2$};
+      \fill[NDSUgreen](0,0)circle(2pt);\fill[NDSUgreen](1,1)circle(2pt);
+      \fill[NDSUgold!80!black](1,0)circle(2pt);\fill[NDSUgold!80!black](0,1)circle(2pt);
+    \end{tikzpicture}}
+  \footnotesize Real engineering relationships (speed, flow, occupancy) are similarly nonlinear.
+\end{frame}
+
+\begin{frame}{The MLP architecture}
+  \centering
+  \begin{tikzpicture}[font=\scriptsize,node distance=5mm and 12mm]
+    \foreach \i in {1,2,3}{\node[inn](x\i) at (0,{\i*0.8}){};}
+    \foreach \i in {1,2,3,4}{\node[neuron](h\i) at (2,{\i*0.7-0.3}){};}
+    \foreach \i in {1,2}{\node[outn](o\i) at (4,{\i*0.8+0.3}){};}
+    \foreach \i in {1,2,3}\foreach \j in {1,2,3,4}{\draw[conn](x\i)--(h\j);}
+    \foreach \j in {1,2,3,4}\foreach \k in {1,2}{\draw[conn](h\j)--(o\k);}
+    \node at (0,3.3){input $\x$};\node at (2,3.3){hidden $\phi(\W_1\x)$};\node at (4,3.3){output};
+  \end{tikzpicture}
+  \[ \vec h=\phi(\W_1\x+\bb_1),\qquad \vec o=\W_2\vec h+\bb_2 \]
+\end{frame}
+
+\begin{frame}{Activation functions: ReLU, sigmoid, tanh}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.86\textwidth,height=3.8cm,axis lines=left,ticks=none,
+      legend style={font=\scriptsize,draw=none,at={(0.02,0.98)},anchor=north west}]
+      \addplot[NDSUgreen,very thick,domain=-3:3,samples=60]{max(0,x)};
+      \addplot[NDSUgold!80!black,very thick,domain=-3:3,samples=60]{1/(1+exp(-x))};
+      \addplot[NDSUgray,very thick,domain=-3:3,samples=60]{tanh(x)};
+      \legend{ReLU,sigmoid,tanh}
+    \end{axis}
+  \end{tikzpicture}
+  \[ \relu(x)=\max(0,x),\quad \sigmoidf(x)=\tfrac{1}{1+e^{-x}},\quad \tanh(x)=\tfrac{e^x-e^{-x}}{e^x+e^{-x}} \]
+\end{frame}
+
+\begin{frame}{Activation variants}
+  \begin{itemize}
+    \item \textbf{Leaky ReLU:} $\max(0.01x, x)$ --- avoids dead units.
+    \item \textbf{ELU / SELU:} smooth, self-normalizing behavior.
+    \item \textbf{GELU:} smooth, used in transformers.
+    \item \textbf{Softplus:} $\log(1+e^x)$, a smooth ReLU.
+  \end{itemize}
+  \keyidea{Start with ReLU; try GELU/Leaky-ReLU if you see dead units or need smoothness.}
+\end{frame}
+
+\begin{frame}{Choosing an activation}
+  \twocol{%
+    \begin{block}{ReLU (default)}
+      \begin{itemize}\item cheap, no saturation for $x>0$\item mitigates vanishing gradients\item ``dying ReLU'' risk\end{itemize}
+    \end{block}}{%
+    \begin{block}{Sigmoid / tanh}
+      \begin{itemize}\item saturate $\Rightarrow$ tiny gradients\item sigmoid for gates/probabilities\item tanh is zero-centered\end{itemize}
+    \end{block}}
+\end{frame}
+
+\begin{frame}{The dying ReLU problem}
+  \begin{itemize}
+    \item If a neuron's input stays negative, ReLU outputs $0$ and its gradient is $0$ forever.
+    \item Causes: too-large learning rate, bad initialization.
+    \item Fixes: Leaky/ELU/GELU, careful init, lower $\eta$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Forward propagation}
+  Compute layer by layer, caching intermediates:
+  \begin{align*}
+    \vec z_1 &= \W_1\x+\bb_1, & \vec h &= \phi(\vec z_1),\\
+    \vec o &= \W_2\vec h+\bb_2, & \loss &= \ell(\softmax(\vec o), y).
+  \end{align*}
+  \keyidea{The forward pass stores $\vec z_1,\vec h$ --- backprop reuses them.}
+\end{frame}
+
+\begin{frame}{Backpropagation through the MLP}
+  Reverse-mode chain rule, using softmax output $\hat{\vec p}$:
+  \begin{align*}
+    \grad_{\vec o}\loss &= \hat{\vec p}-\y,\\
+    \grad_{\W_2}\loss &= (\hat{\vec p}-\y)\,\vec h^\top,\\
+    \grad_{\vec h}\loss &= \W_2^\top(\hat{\vec p}-\y),\\
+    \grad_{\W_1}\loss &= \big[\grad_{\vec h}\loss \odot \phi'(\vec z_1)\big]\,\x^\top.
+  \end{align*}
+  \footnotesize $\phi'$ for ReLU is simply $\mathbf{1}[\vec z_1>0]$.
+\end{frame}
+
+\begin{frame}{Worked example: a 2-2-1 forward pass}
+  \begin{cebox}{Transportation --- congestion score from 2 features}
+    Inputs $\x=[1,2]$ (scaled flow, occupancy). Hidden weights
+    $\W_1=\begin{bmatrix}1&0\\0&1\end{bmatrix}$, $\bb_1=[-1,-1]$, ReLU.
+    \[ \vec z_1=[0,1],\quad \vec h=\relu([0,1])=[0,1]. \]
+    Output $\w_2=[1,2]$, $b_2=0$: $\;o = 0\cdot1+1\cdot2=2$. Congestion score $=2$.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Universal approximation theorem}
+  \begin{block}{Statement (informal)}
+    A feedforward network with a single hidden layer and enough units can approximate any continuous function on a compact set to arbitrary accuracy.
+  \end{block}
+  \begin{itemize}
+    \item \emph{Existence}, not a recipe: says nothing about learnability or width needed.
+    \item \textbf{Depth} is often exponentially more parameter-efficient than width.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Depth vs.\ width}
+  \begin{itemize}
+    \item Wider layers: more features per level, more parameters.
+    \item Deeper stacks: compose simple features into complex ones.
+    \item Deep+narrow often beats shallow+wide at equal parameter count.
+  \end{itemize}
+  \keyidea{Prefer moderate depth with residual connections (Week 7) over one enormous hidden layer.}
+\end{frame}
+
+\begin{frame}{Counting parameters}
+  For a layer $\R^{n_{\text{in}}}\to\R^{n_{\text{out}}}$: $\;n_{\text{in}}\cdot n_{\text{out}}+n_{\text{out}}$ parameters.
+  \begin{cebox}{Example}
+    \footnotesize An MLP $784\!\to\!256\!\to\!128\!\to\!10$ has
+    $784{\cdot}256 + 256{\cdot}128 + 128{\cdot}10 + (256{+}128{+}10)\approx 236{,}000$ parameters.
+  \end{cebox}
+  \footnotesize Know your parameter budget --- it drives memory and overfitting.
+\end{frame}
+
+\begin{frame}{Lecture 5A summary}
+  \begin{takeaways}
+    \item Nonlinear activations make depth meaningful (XOR needs a hidden layer).
+    \item ReLU is the default; watch for dead units.
+    \item Backprop is the chain rule applied efficiently, reusing cached activations.
+    \item Universal approximation guarantees expressivity; depth is efficient.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 5B --- Training Deep Networks}
+
+\begin{frame}{Vanishing \& exploding gradients}
+  Backprop multiplies many Jacobians. Products of factors $<1$ vanish; $>1$ explode.
+  \begin{itemize}
+    \item Vanishing $\Rightarrow$ early layers stop learning (worst with sigmoid/tanh).
+    \item Exploding $\Rightarrow$ unstable, NaN losses.
+  \end{itemize}
+  \begin{block}{Remedies}
+    ReLU-family activations, careful initialization, normalization, residual connections, gradient clipping.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Weight initialization}
+  \begin{itemize}
+    \item Zeros $\Rightarrow$ symmetry; all neurons identical. Never do it.
+    \item \textbf{Xavier/Glorot:} $\mathrm{Var}(w)=\dfrac{2}{n_{\text{in}}+n_{\text{out}}}$ (tanh/sigmoid).
+    \item \textbf{He/Kaiming:} $\mathrm{Var}(w)=\dfrac{2}{n_{\text{in}}}$ (ReLU).
+  \end{itemize}
+  \keyidea{Good init keeps activation and gradient variances roughly constant across layers.}
+\end{frame}
+
+\begin{frame}{Numerical stability in practice}
+  \begin{itemize}
+    \item Standardize inputs so activations start well-scaled.
+    \item Use fused, stable losses (cross-entropy on logits).
+    \item Clip gradients if you see spikes.
+    \item Prefer 32-bit (or mixed) precision; watch for NaNs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Normalization layers (preview)}
+  \begin{itemize}
+    \item \textbf{Batch norm:} normalize each feature across the minibatch.
+    \item \textbf{Layer norm:} normalize across features within each example.
+    \item Both stabilize and speed training; we detail them in Weeks 7 and 12.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Dropout in an MLP}
+  \begin{itemize}
+    \item Insert \texttt{nn.Dropout(p)} after activations in hidden layers.
+    \item Typical $p=0.2$--$0.5$; only active during training.
+    \item Complements weight decay for tabular models.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{MLP from scratch}
+\begin{lstlisting}
+W1 = nn.Parameter(torch.randn(d, h) * (2/d)**0.5)  # He init
+b1 = nn.Parameter(torch.zeros(h))
+W2 = nn.Parameter(torch.randn(h, K) * (2/h)**0.5)
+b2 = nn.Parameter(torch.zeros(K))
+
+def net(X):
+    H = torch.relu(X @ W1 + b1)
+    return H @ W2 + b2       # logits
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{MLP the concise way}
+\begin{lstlisting}
+net = nn.Sequential(
+    nn.Flatten(),
+    nn.Linear(784, 256), nn.ReLU(), nn.Dropout(0.3),
+    nn.Linear(256, 128), nn.ReLU(),
+    nn.Linear(128, 10))
+for m in net:
+    if isinstance(m, nn.Linear):
+        nn.init.kaiming_normal_(m.weight, nonlinearity='relu')
+\end{lstlisting}
+  \footnotesize Same training loop as Week 2 --- only the architecture changed.
+\end{frame}
+
+\begin{frame}{MLPs for tabular engineering data}
+  \begin{itemize}
+    \item Great for structured features: counts, speeds, geometry, weather.
+    \item Learn feature interactions the linear model misses.
+    \item Standardize inputs; one-hot or embed categoricals.
+  \end{itemize}
+  \begin{cebox}{Transportation --- crash-frequency model}
+    \footnotesize Inputs: AADT, lane width, curvature, lighting, weather $\to$ predicted crashes/year. An MLP captures interactions (e.g.\ curvature $\times$ wet pavement).
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Worked example: sizing an MLP}
+  \begin{cebox}{Transportation}
+    Predict 15-min flow from 12 features, $\sim$50k rows.
+    \begin{itemize}
+      \item Start: $12\!\to\!64\!\to\!32\!\to\!1$, ReLU, dropout 0.2.
+      \item Loss: MSE; optimizer: Adam $10^{-3}$; standardize inputs.
+      \item If overfitting: add dropout / weight decay; if underfitting: widen/deepen.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Hyperparameters of an MLP}
+  \begin{itemize}
+    \item Depth, width, activation.
+    \item Learning rate, batch size, epochs.
+    \item Dropout rate, weight decay.
+    \item Tune on validation; start small and grow.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Debugging deep networks}
+  \begin{enumerate}
+    \item Overfit a tiny batch to 100\% --- proves the code learns.
+    \item Check loss at init $\approx\log K$ for $K$-class cross-entropy.
+    \item Watch gradient norms (not vanishing/exploding).
+    \item Visualize predictions and errors, not just the loss number.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{When (not) to use an MLP}
+  \begin{itemize}
+    \item \textbf{Use:} tabular/sensor features, small-to-medium data.
+    \item \textbf{Prefer CNNs:} images, spatial grids (Week 6).
+    \item \textbf{Prefer RNNs/transformers:} sequences (Weeks 8, 12).
+    \item MLP blocks still appear \emph{inside} CNNs and transformers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why sigmoids vanish: the derivative}
+  \[ \sigmoidf'(x)=\sigmoidf(x)\big(1-\sigmoidf(x)\big)\le \tfrac14. \]
+  \begin{itemize}
+    \item Each sigmoid layer scales the gradient by at most $1/4$.
+    \item Ten layers $\Rightarrow$ gradient shrinks by up to $4^{-10}$ --- it vanishes.
+    \item ReLU's derivative is $0$ or $1$: no such shrinkage for active units.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Skip connections (preview)}
+  \begin{itemize}
+    \item Add the input of a block to its output: $\vec h=\mathcal{F}(\x)+\x$.
+    \item Gives gradients a shortcut, easing very deep training.
+    \item We formalize this as ResNet in Week 7.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Learning rate for deep networks}
+  \begin{itemize}
+    \item Deeper nets are more sensitive to $\eta$.
+    \item Use warmup then decay; consider per-layer rates.
+    \item Normalization layers permit larger stable rates.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{A regularization stack for MLPs}
+  \begin{itemize}
+    \item Weight decay ($L_2$) on all layers.
+    \item Dropout after hidden activations.
+    \item Early stopping on validation loss.
+    \item Input standardization (also aids optimization).
+  \end{itemize}
+  \keyidea{Combine regularizers; tune their strengths on validation data.}
+\end{frame}
+
+\begin{frame}{Feature scaling matters even more with depth}
+  \begin{itemize}
+    \item Unscaled inputs make early gradients wildly different in magnitude.
+    \item Standardize, or use a normalization layer near the input.
+  \end{itemize}
+  \begin{cebox}{Transportation}
+    \footnotesize Flow (0--2000 veh/h) and occupancy (0--1) differ by $10^3$; standardize before feeding an MLP.
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Why an MLP is weak on raw images}
+  \begin{itemize}
+    \item Flattening discards spatial structure; every pixel is an independent feature.
+    \item Huge parameter count, poor sample efficiency, no translation invariance.
+    \item CNNs (next week) fix all three with weight sharing.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Compute and memory}
+  \begin{itemize}
+    \item Forward and backward each cost roughly one matrix multiply per layer.
+    \item Memory holds activations for backprop --- grows with depth and batch size.
+    \item Trade batch size vs.\ memory; use gradient checkpointing if needed.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpreting an MLP}
+  \begin{itemize}
+    \item Permutation/feature-importance methods reveal which inputs matter.
+    \item Partial-dependence plots show how a prediction varies with one feature.
+    \item Interpretability builds trust with agencies and reviewers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: reading an MLP result}
+  \begin{cebox}{Transportation --- crash frequency}
+    Feature-importance shows curvature and AADT dominate predictions; lighting is minor. This matches engineering intuition and guides countermeasure selection (e.g.\ curve treatments).
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Week 5 summary}
+  \begin{takeaways}
+    \item Nonlinearity + depth make MLPs universal approximators.
+    \item Backprop reuses cached activations; ReLU's derivative is a simple mask.
+    \item Fight vanishing/exploding gradients with init, normalization, clipping.
+    \item MLPs shine on tabular/sensor data; standardize and regularize.
+    \item Debug by overfitting a tiny batch first.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Convolutional neural networks --- exploiting spatial structure in images.
+  \end{block}
+\end{frame}

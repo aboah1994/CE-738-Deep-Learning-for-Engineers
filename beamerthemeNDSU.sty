@@ -1,0 +1,134 @@
+% ======================================================================
+%  beamerthemeNDSU.sty  --  NDSU-branded Beamer theme for CE 738
+%  Deep Learning for Engineers
+%  Author: generated for A. Aboah
+% ======================================================================
+\ProvidesPackage{beamerthemeNDSU}[2026/07/02 NDSU Beamer theme]
+
+\RequirePackage{tikz}
+\RequirePackage{xcolor}
+
+% ---------------------------------------------------------------- colors
+% NDSU brand palette
+\definecolor{NDSUgreen}{RGB}{0,84,64}      % primary green
+\definecolor{NDSUgreenD}{RGB}{0,54,41}     % dark green
+\definecolor{NDSUgold}{RGB}{255,199,44}    % yellow / gold
+\definecolor{NDSUgray}{RGB}{88,89,91}      % neutral gray
+\definecolor{NDSUlight}{RGB}{237,242,240}  % light green tint
+\definecolor{NDSUink}{RGB}{28,32,30}       % body text
+
+% ---------------------------------------------------------------- fonts
+\usefonttheme{professionalfonts}
+\usefonttheme{structurebold}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{author}{size=\small}
+\setbeamercolor{normal text}{fg=NDSUink,bg=white}
+\setbeamercolor{structure}{fg=NDSUgreen}
+
+% ---------------------------------------------------------------- elements
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{frametitle}{fg=white,bg=NDSUgreen}
+\setbeamercolor{section in head/foot}{fg=white,bg=NDSUgreenD}
+\setbeamercolor{author}{fg=NDSUlight}
+\setbeamercolor{date}{fg=NDSUlight}
+\setbeamercolor{institute}{fg=NDSUlight}
+
+% blocks
+\setbeamercolor{block title}{fg=white,bg=NDSUgreen}
+\setbeamercolor{block body}{fg=NDSUink,bg=NDSUlight}
+\setbeamercolor{block title alerted}{fg=NDSUink,bg=NDSUgold}
+\setbeamercolor{block body alerted}{fg=NDSUink,bg=NDSUlight}
+\setbeamercolor{block title example}{fg=white,bg=NDSUgray}
+\setbeamercolor{block body example}{fg=NDSUink,bg=NDSUlight}
+\setbeamercolor{alerted text}{fg=NDSUgreenD}
+\setbeamercolor{itemize item}{fg=NDSUgreen}
+\setbeamercolor{itemize subitem}{fg=NDSUgold}
+\setbeamercolor{enumerate item}{fg=NDSUgreen}
+\setbeamercolor{caption name}{fg=NDSUgreen}
+
+\setbeamertemplate{itemize item}{\small\raise0.15ex\hbox{$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\footnotesize\raise0.15ex\hbox{$\blacktriangleright$}}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{caption}[numbered]
+
+% ---------------------------------------------------------------- frametitle
+% Flexible-height frametitle: wraps long titles instead of clipping them.
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,sep=0pt]{frametitle}%
+    \vskip3pt%
+    \hskip0.6em%
+    \begin{minipage}{0.88\paperwidth}%
+      \usebeamerfont{frametitle}\raggedright\insertframetitle\strut%
+    \end{minipage}%
+    \hfill\raisebox{-0.2ex}{\tikz{\fill[NDSUgold] (0,0) rectangle (0.26,0.26);}}\hskip0.4em%
+    \vskip3pt%
+  \end{beamercolorbox}%
+  \vspace{0.35ex}%
+}
+
+% ---------------------------------------------------------------- footline
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.34\paperwidth,ht=2.4ex,dp=1ex,leftskip=0.6em]{section in head/foot}%
+      \usebeamerfont{author in head/foot}\scriptsize CE~738 \textbullet\ Deep Learning%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.46\paperwidth,ht=2.4ex,dp=1ex,center]{section in head/foot}%
+      \usebeamerfont{title in head/foot}\scriptsize\insertshorttitle%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.20\paperwidth,ht=2.4ex,dp=1ex,rightskip=0.6em]{section in head/foot}%
+      \usebeamerfont{date in head/foot}\hfill\scriptsize NDSU \textbullet\ \insertframenumber%
+    \end{beamercolorbox}%
+  }%
+}
+
+% ---------------------------------------------------------------- title page
+% Fully positioned title page: title/subtitle in the upper green field, the
+% author/institute/date block anchored in the lower dark band so it never
+% collides with the gold divider, regardless of how the title wraps.
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    % background bands
+    \fill[NDSUgreen] (current page.north west) rectangle (current page.south east);
+    \fill[NDSUgreenD] ([yshift=-0.70\paperheight]current page.north west) rectangle (current page.south east);
+    \fill[NDSUgold] ([yshift=-0.695\paperheight]current page.north west) rectangle ([yshift=-0.715\paperheight]current page.north east);
+    % decorative neural-net motif
+    \foreach \y in {0,1,2}{\fill[NDSUgold,opacity=0.85]
+      ([xshift=1.1cm,yshift=-1.0cm]current page.north west) ++(0,-\y*0.42) circle (2pt);}
+    % title + rule + subtitle (top-anchored, wraps safely)
+    \node[anchor=north west,text width=0.86\paperwidth,align=left,inner sep=0pt]
+      at ([xshift=0.07\paperwidth,yshift=-0.17\paperheight]current page.north west) {%
+        {\usebeamerfont{title}\color{white}\hyphenpenalty=10000\exhyphenpenalty=10000\inserttitle\par}%
+        \vspace{10pt}{\color{NDSUgold}\rule{0.30\paperwidth}{2.2pt}}\par
+        \vspace{16pt}{\color{white}\large\insertsubtitle\par}%
+      };
+    % author / institute / date (anchored in the lower dark band)
+    \node[anchor=north west,text width=0.86\paperwidth,align=left,inner sep=0pt]
+      at ([xshift=0.07\paperwidth,yshift=-0.775\paperheight]current page.north west) {%
+        {\color{white}\usebeamerfont{author}\insertauthor\par}%
+        \vspace{6pt}{\color{NDSUlight}\footnotesize\insertinstitute\par}%
+        \vspace{7pt}{\color{NDSUlight}\footnotesize\insertdate\par}%
+      };
+  \end{tikzpicture}%
+}
+
+% ---------------------------------------------------------------- section page
+\AtBeginSection[]{%
+  \begin{frame}[plain,noframenumbering]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[NDSUgreen] (current page.north west) rectangle (current page.south east);
+      \fill[NDSUgold] ([yshift=-0.5\paperheight]current page.north west) rectangle ([yshift=-0.515\paperheight]current page.north east);
+    \end{tikzpicture}
+    \vfill
+    \centering
+    {\color{NDSUgold}\large\bfseries Part \insertsectionnumber\par}
+    \vspace{0.4em}
+    {\color{white}\Huge\bfseries\insertsectionhead\par}
+    \vfill
+  \end{frame}
+}
+
+\endinput

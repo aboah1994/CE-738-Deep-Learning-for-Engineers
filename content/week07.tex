@@ -1,0 +1,368 @@
+% ==================== WEEK 7 : Advanced CNN Backbones ====================
+% Two meetings. Textbook: D2L Ch.8 (Modern Convolutional Neural Networks).
+\title[CNN Backbones]{Advanced CNN Backbones}
+\subtitle{Week 7 \textbullet\ CE 738 Deep Learning for Engineers}
+{\setbeamertemplate{footline}{}\begin{frame}[plain,noframenumbering]\titlepage\end{frame}}
+
+\begin{frame}{Learning objectives}
+  \begin{block}{By the end of this week you should be able to}
+    \begin{itemize}
+      \item Trace the evolution from AlexNet to ResNet and beyond.
+      \item Explain VGG blocks, $1\times1$ convolutions, and inception modules.
+      \item Describe batch normalization and why it helps.
+      \item Explain residual and dense connections that enable very deep nets.
+      \item Apply transfer learning to a small engineering dataset.
+    \end{itemize}
+  \end{block}
+  \footnotesize Reading: D2L Ch.\ 8.
+\end{frame}
+
+\section{Lecture 7A --- From AlexNet to Inception}
+
+\begin{frame}{The ImageNet moment}
+  \begin{itemize}
+    \item ImageNet: 1.2M labeled images, 1000 classes --- a hard benchmark.
+    \item 2012: AlexNet halved the error rate almost overnight.
+    \item Sparked the modern deep-learning era in computer vision.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{AlexNet (2012)}
+  \begin{itemize}
+    \item 8 learned layers (5 conv $+$ 3 dense).
+    \item Key ingredients: ReLU, dropout, GPU training, data augmentation.
+    \item Same idea as LeNet, scaled up with modern tricks.
+  \end{itemize}
+  \keyidea{The recipe: more data $+$ more compute $+$ ReLU/dropout $=$ dramatically better vision.}
+\end{frame}
+
+\begin{frame}{AlexNet vs.\ LeNet}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+     & \textbf{LeNet (1998)} & \textbf{AlexNet (2012)}\\
+    \midrule
+    Depth & 5 layers & 8 layers\\
+    Activation & sigmoid/tanh & ReLU\\
+    Regularization & --- & dropout, augmentation\\
+    Hardware & CPU & GPU\\
+    Data & 60k digits & 1.2M images\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{VGG: depth via repeated blocks}
+  \begin{itemize}
+    \item Uniform design: stacks of $3\times3$ convs, then $2\times2$ max pool.
+    \item Two $3\times3$ convs $=$ one $5\times5$ field, fewer params, more nonlinearity.
+    \item VGG-16/19: simple, regular, still a common feature extractor.
+  \end{itemize}
+  \centering
+  \begin{tikzpicture}[font=\tiny,node distance=2mm]
+    \node[box](a){$3{\times}3$};\node[box,right=of a](b){$3{\times}3$};
+    \node[box,right=of b](c){pool};\node[NDSUgray,right=1mm of c]{$\times\,N$ blocks};
+    \draw[conn](a)--(b);\draw[conn](b)--(c);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{VGG design principle}
+  \begin{itemize}
+    \item Prefer many small kernels over few large ones.
+    \item Double channels when you halve spatial size.
+    \item Regular, composable blocks are easy to scale and reason about.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Network in Network (NiN)}
+  \begin{itemize}
+    \item Replace large dense heads with $1\times1$ convolutions.
+    \item A $1\times1$ conv is a per-pixel MLP across channels.
+    \item Ends with \emph{global average pooling} instead of flattening.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The $1\times1$ convolution, revisited}
+  \begin{itemize}
+    \item Learned linear projection of the channel vector at each location.
+    \item Cheaply reduces or expands channel count (bottlenecks).
+    \item Adds nonlinearity (with ReLU) without touching spatial extent.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{GoogLeNet / Inception}
+  \twocol{%
+    \begin{itemize}
+      \item Parallel branches: $1{\times}1$, $3{\times}3$, $5{\times}5$ convs, pooling.
+      \item $1{\times}1$ convs reduce cost before large kernels.
+      \item Concatenate branch outputs --- multi-scale features in one module.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\tiny,node distance=2mm]
+      \node[box](in){input};
+      \node[box,above right=1mm and 6mm of in](a){$1{\times}1$};
+      \node[box,right=6mm of in](b){$3{\times}3$};
+      \node[box,below right=1mm and 6mm of in](c){$5{\times}5$};
+      \node[gbox,right=6mm of b](cat){concat};
+      \draw[conn](in)--(a);\draw[conn](in)--(b);\draw[conn](in)--(c);
+      \draw[conn](a)--(cat);\draw[conn](b)--(cat);\draw[conn](c)--(cat);
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Global average pooling}
+  \begin{itemize}
+    \item Average each feature map to a single number.
+    \item Replaces huge dense layers $\Rightarrow$ far fewer parameters.
+    \item More robust to spatial translation; standard in modern heads.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Lecture 7A summary}
+  \begin{takeaways}
+    \item AlexNet scaled LeNet with ReLU, dropout, GPUs, and data.
+    \item VGG: depth through uniform $3\times3$ blocks.
+    \item NiN and $1\times1$ convs mix channels; global average pooling shrinks heads.
+    \item Inception captures multi-scale features in a single module.
+  \end{takeaways}
+\end{frame}
+
+\section{Lecture 7B --- Normalization, Residuals \& Transfer}
+
+\begin{frame}{Batch normalization}
+  Normalize each feature over the minibatch, then rescale:
+  \[ \hat x = \frac{x-\mu_{\mathcal{B}}}{\sqrt{\sigma_{\mathcal{B}}^2+\epsilon}},\qquad y=\gamma\hat x+\beta. \]
+  \begin{itemize}
+    \item $\gamma,\beta$ are learned; $\mu,\sigma$ from the batch.
+    \item Stabilizes and speeds training; allows higher learning rates.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why batch norm helps}
+  \begin{itemize}
+    \item Keeps layer inputs well-scaled throughout training.
+    \item Smooths the loss landscape $\Rightarrow$ larger stable learning rates.
+    \item Mild regularization from minibatch noise.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Batch norm: train vs.\ test}
+  \begin{itemize}
+    \item Training: use the current batch's statistics.
+    \item Inference: use running (moving-average) statistics.
+    \item Forgetting \texttt{model.eval()} is a classic deployment bug.
+  \end{itemize}
+  \keyidea{Always switch to eval mode at inference so BN and dropout behave correctly.}
+\end{frame}
+
+\begin{frame}{Other normalizations}
+  \begin{itemize}
+    \item \textbf{Layer norm:} across features per example (transformers, small batches).
+    \item \textbf{Group norm:} across channel groups (detection, small batches).
+    \item \textbf{Instance norm:} per channel per example (style transfer).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The degradation problem}
+  \begin{itemize}
+    \item Naively stacking more layers can \emph{increase} training error.
+    \item Not overfitting --- the deeper net is harder to \emph{optimize}.
+    \item Residual connections were the fix.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{ResNet: learn a residual}
+  \twocol{%
+    Instead of $\vec h=f(\x)$, learn $f(\x)=\mathcal{F}(\x)+\x$:
+    \[ \vec h = \mathcal{F}(\x) + \x. \]
+    \begin{itemize}
+      \item Skip connection gives gradients a shortcut.
+      \item Identity is easy to represent $\Rightarrow$ safe to add depth.
+    \end{itemize}}{%
+    \centering
+    \begin{tikzpicture}[font=\tiny,node distance=4mm]
+      \node[box](x){$\x$};
+      \node[box,above=of x](w1){conv+ReLU};
+      \node[box,above=of w1](w2){conv};
+      \node[gbox,above=of w2](p){$+$};
+      \node[box,above=of p](o){ReLU $\to \vec h$};
+      \draw[conn](x)--(w1);\draw[conn](w1)--(w2);\draw[conn](w2)--(p);\draw[conn](p)--(o);
+      \draw[conn,NDSUgold!80!black,thick](x.east) to[out=0,in=0] (p.east);
+    \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Why residual connections work}
+  \begin{itemize}
+    \item Plain deep nets degrade; skip paths keep gradient magnitude healthy.
+    \item The network only learns the \emph{difference} from identity.
+    \item Enabled 50--150+ layer networks; ubiquitous today.
+  \end{itemize}
+  \keyidea{Residual learning turned ``deeper is harder'' into ``deeper is better''.}
+\end{frame}
+
+\begin{frame}{ResNet architecture}
+  \begin{itemize}
+    \item Stem conv $\to$ stacked residual blocks $\to$ global average pool $\to$ dense head.
+    \item Bottleneck blocks ($1{\times}1$--$3{\times}3$--$1{\times}1$) cut compute in deep variants.
+    \item ResNet-50 is a standard, strong backbone.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{DenseNet}
+  \begin{itemize}
+    \item Each layer receives \emph{all} previous feature maps (concatenation).
+    \item Maximal feature reuse; very parameter-efficient.
+    \item Strong gradient flow, but higher memory use.
+  \end{itemize}
+  \keyidea{ResNet \emph{adds} features; DenseNet \emph{concatenates} them.}
+\end{frame}
+
+\begin{frame}{Backbone comparison}
+  \footnotesize
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Model} & \textbf{Idea} & \textbf{Use}\\
+    \midrule
+    VGG-16 & uniform $3{\times}3$ blocks & simple feature extractor\\
+    Inception & multi-scale module & efficient accuracy\\
+    ResNet-50 & residual blocks & strong default backbone\\
+    DenseNet & dense concat & param-efficient\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Transfer learning}
+  \begin{itemize}
+    \item Pretrain a backbone on ImageNet; reuse its features for your task.
+    \item Replace the head; train with a small learning rate.
+    \item Essential when your labeled dataset is small (most engineering settings).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Fine-tuning workflow}
+  \begin{enumerate}
+    \item Load a pretrained backbone (e.g.\ ResNet-50).
+    \item Replace the final layer with your number of classes.
+    \item Freeze early layers; train the head.
+    \item Unfreeze and fine-tune all layers at a low learning rate.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Worked example: transfer learning for inspection}
+  \begin{cebox}{Structures / transportation}
+    Only 800 labeled bridge-deck images (\{spall, crack, sound\}).
+    \begin{itemize}
+      \item Start from ImageNet ResNet-50; swap the head to 3 classes.
+      \item Freeze backbone, train head 5 epochs; then fine-tune all at $\eta=10^{-4}$.
+      \item Heavy augmentation compensates for the tiny dataset.
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Bottleneck blocks}
+  \begin{itemize}
+    \item $1{\times}1$ reduce $\to$ $3{\times}3$ process $\to$ $1{\times}1$ expand.
+    \item Cuts multiplications while preserving representational power.
+    \item Standard in ResNet-50/101/152.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Receptive field in deep backbones}
+  \begin{itemize}
+    \item Stacking small convs grows the effective receptive field linearly with depth.
+    \item Strided/pooled stages grow it multiplicatively.
+    \item Deep backbones ``see'' the whole image by the final layers.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Feature reuse and gradient flow}
+  \begin{itemize}
+    \item Skip/dense connections shorten the path from loss to early layers.
+    \item Early layers receive strong gradient signal $\Rightarrow$ train well.
+    \item This is why 100+ layer nets became practical.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Choosing a backbone}
+  \begin{itemize}
+    \item Small data / edge device: MobileNet, ResNet-18.
+    \item Balanced default: ResNet-50.
+    \item Highest accuracy, more compute: larger ResNets, EfficientNet, ConvNeXt.
+  \end{itemize}
+  \keyidea{Match backbone size to your data volume and deployment budget.}
+\end{frame}
+
+\begin{frame}{Data augmentation for backbones}
+  \begin{itemize}
+    \item Random crop, flip, color jitter, cutout, mixup.
+    \item Crucial when fine-tuning on small engineering datasets.
+    \item Keep transforms realistic for the sensor and scene.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Feature extraction vs.\ fine-tuning}
+  \twocol{%
+    \begin{block}{Feature extraction}
+      Freeze the backbone, train only a new head. Fast, needs little data.
+    \end{block}}{%
+    \begin{block}{Fine-tuning}
+      Unfreeze and train all layers at a low rate. More data, higher accuracy.
+    \end{block}}
+\end{frame}
+
+\begin{frame}[fragile]{Transfer learning in PyTorch}
+\begin{lstlisting}
+from torchvision import models
+net = models.resnet50(weights='IMAGENET1K_V2')
+for p in net.parameters(): p.requires_grad = False   # freeze
+net.fc = nn.Linear(net.fc.in_features, 3)            # new head
+opt = torch.optim.Adam(net.fc.parameters(), lr=1e-3)
+\end{lstlisting}
+  \footnotesize Later, unfreeze and fine-tune all layers at a smaller learning rate.
+\end{frame}
+
+\begin{frame}{Domain gap and when transfer fails}
+  \begin{itemize}
+    \item ImageNet features transfer well to natural photos.
+    \item Large domain gaps (LiDAR, thermal, SAR) may need in-domain pretraining.
+    \item Self-supervised pretraining on your own unlabeled data can help.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Efficiency and deployment}
+  \begin{itemize}
+    \item Quantization and pruning shrink models for roadside/edge units.
+    \item Batch inference and GPU/accelerators for control centers.
+    \item Measure latency and throughput, not just accuracy.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Worked example: vehicle classifier at the edge}
+  \begin{cebox}{Transportation}
+    Deploy on a roadside camera unit:
+    \begin{itemize}
+      \item MobileNet backbone (small, fast) fine-tuned on 4 vehicle classes.
+      \item Quantize to 8-bit; verify real-time throughput.
+      \item Monitor accuracy as seasons/lighting change (Week 4 shift).
+    \end{itemize}
+  \end{cebox}
+\end{frame}
+
+\begin{frame}{Common backbone pitfalls}
+  \begin{itemize}
+    \item Forgetting \texttt{eval()} $\Rightarrow$ wrong batch-norm behavior.
+    \item Wrong input normalization vs.\ pretraining stats.
+    \item Fine-tuning with too-high a learning rate erases pretrained features.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Week 7 summary}
+  \begin{takeaways}
+    \item AlexNet $\to$ VGG $\to$ Inception $\to$ ResNet $\to$ DenseNet: deeper, smarter.
+    \item $1\times1$ convs mix channels; global average pooling shrinks heads.
+    \item Batch norm stabilizes and accelerates training (mind train vs.\ eval).
+    \item Residual/dense connections make very deep networks trainable.
+    \item Transfer learning is the practical default for small engineering datasets.
+  \end{takeaways}
+  \begin{block}{Next week}
+    Sequence modeling I: RNNs, LSTMs, GRUs, and machine translation.
+  \end{block}
+\end{frame}
